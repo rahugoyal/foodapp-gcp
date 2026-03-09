@@ -1,0 +1,86 @@
+"""
+Pydantic Schemas
+Define shape of API requests and responses
+FastAPI uses these to validate data automatically
+"""
+
+from pydantic import BaseModel, EmailStr, field_validator
+from typing import Optional
+from datetime import datetime
+
+import re
+
+
+# ─────────────────────────────────────────
+# REQUEST SCHEMAS (what client sends us)
+# ─────────────────────────────────────────
+
+class RegisterRequest(BaseModel):
+    """Data needed to create new account"""
+    name:     str
+    email:    str
+    phone:    str
+    password: str
+    address:  Optional[str] = None
+
+    @field_validator("phone")
+    def validate_phone(cls, v):
+        if not re.match(r"^[6-9]\d{9}$", v):
+            raise ValueError("Invalid Indian phone number")
+        return v
+
+    @field_validator("password")
+    def validate_password(cls, v):
+        if len(v) < 6:
+            raise ValueError("Password must be at least 6 characters")
+        return v
+
+    @field_validator("name")
+    def validate_name(cls, v):
+        if len(v.strip()) < 2:
+            raise ValueError("Name must be at least 2 characters")
+        return v.strip()
+
+
+class LoginRequest(BaseModel):
+    """Data needed to login"""
+    email:    str
+    password: str
+
+
+class UpdateProfileRequest(BaseModel):
+    """Data to update profile (all optional)"""
+    name:    Optional[str] = None
+    phone:   Optional[str] = None
+    address: Optional[str] = None
+
+
+# ─────────────────────────────────────────
+# RESPONSE SCHEMAS (what we send back)
+# ─────────────────────────────────────────
+
+class UserResponse(BaseModel):
+    """User data to return (never include password!)"""
+    user_id:    str
+    name:       str
+    email:      str
+    phone:      str
+    address:    Optional[str]
+    is_active:  bool
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class LoginResponse(BaseModel):
+    """Response after successful login"""
+    access_token: str
+    token_type:   str = "bearer"
+    user:         UserResponse
+
+
+class MessageResponse(BaseModel):
+    """Simple message response"""
+    message: str
+    success: bool = True

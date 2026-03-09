@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+venv/
+*.egg-info/
+
+# Environment files (contains secrets!)
+.env
+
+# GCP credentials (never push this!)
+*.json
+foodapp-key.json
+
+# Mac
+.DS_Store
+
+# Docker
+*.tar
