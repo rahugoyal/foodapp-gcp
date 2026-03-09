@@ -1,0 +1,269 @@
+name: Deploy Food App to Cloud Run
+
+on:
+  push:
+    branches: [ main ]
+
+env:
+  PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+  REGION: ${{ secrets.GCP_REGION }}
+  REGISTRY: asia-south1-docker.pkg.dev/foodapp-demo-2025/foodapp-repo
+
+jobs:
+  deploy-user-service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - id: auth
+        uses: google-github-actions/auth@v1
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v1
+
+      - name: Configure Docker
+        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+
+      - name: Build & Push user-service
+        run: |
+          docker build --platform linux/amd64 \
+            -f services/user-service/Dockerfile \
+            -t $REGISTRY/user-service:${{ github.sha }} .
+          docker push $REGISTRY/user-service:${{ github.sha }}
+
+      - name: Deploy user-service
+        run: |
+          gcloud run deploy user-service \
+            --image=$REGISTRY/user-service:${{ github.sha }} \
+            --region=$REGION \
+            --platform=managed \
+            --allow-unauthenticated \
+            --port=8000 \
+            --project=$PROJECT_ID
+
+  deploy-menu-service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - id: auth
+        uses: google-github-actions/auth@v1
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v1
+
+      - name: Configure Docker
+        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+
+      - name: Build & Push menu-service
+        run: |
+          docker build --platform linux/amd64 \
+            -f services/menu-service/Dockerfile \
+            -t $REGISTRY/menu-service:${{ github.sha }} .
+          docker push $REGISTRY/menu-service:${{ github.sha }}
+
+      - name: Deploy menu-service
+        run: |
+          gcloud run deploy menu-service \
+            --image=$REGISTRY/menu-service:${{ github.sha }} \
+            --region=$REGION \
+            --platform=managed \
+            --allow-unauthenticated \
+            --port=8000 \
+            --project=$PROJECT_ID
+
+  deploy-cart-service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - id: auth
+        uses: google-github-actions/auth@v1
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v1
+
+      - name: Configure Docker
+        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+
+      - name: Build & Push cart-service
+        run: |
+          docker build --platform linux/amd64 \
+            -f services/cart-service/Dockerfile \
+            -t $REGISTRY/cart-service:${{ github.sha }} .
+          docker push $REGISTRY/cart-service:${{ github.sha }}
+
+      - name: Deploy cart-service
+        run: |
+          gcloud run deploy cart-service \
+            --image=$REGISTRY/cart-service:${{ github.sha }} \
+            --region=$REGION \
+            --platform=managed \
+            --allow-unauthenticated \
+            --port=8000 \
+            --project=$PROJECT_ID
+
+  deploy-order-service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - id: auth
+        uses: google-github-actions/auth@v1
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v1
+
+      - name: Configure Docker
+        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+
+      - name: Build & Push order-service
+        run: |
+          docker build --platform linux/amd64 \
+            -f services/order-service/Dockerfile \
+            -t $REGISTRY/order-service:${{ github.sha }} .
+          docker push $REGISTRY/order-service:${{ github.sha }}
+
+      - name: Deploy order-service
+        run: |
+          gcloud run deploy order-service \
+            --image=$REGISTRY/order-service:${{ github.sha }} \
+            --region=$REGION \
+            --platform=managed \
+            --allow-unauthenticated \
+            --port=8000 \
+            --project=$PROJECT_ID
+
+  deploy-payment-service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - id: auth
+        uses: google-github-actions/auth@v1
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v1
+
+      - name: Configure Docker
+        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+
+      - name: Build & Push payment-service
+        run: |
+          docker build --platform linux/amd64 \
+            -f services/payment-service/Dockerfile \
+            -t $REGISTRY/payment-service:${{ github.sha }} .
+          docker push $REGISTRY/payment-service:${{ github.sha }}
+
+      - name: Deploy payment-service
+        run: |
+          gcloud run deploy payment-service \
+            --image=$REGISTRY/payment-service:${{ github.sha }} \
+            --region=$REGION \
+            --platform=managed \
+            --allow-unauthenticated \
+            --port=8000 \
+            --project=$PROJECT_ID
+
+  deploy-delivery-service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - id: auth
+        uses: google-github-actions/auth@v1
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v1
+
+      - name: Configure Docker
+        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+
+      - name: Build & Push delivery-service
+        run: |
+          docker build --platform linux/amd64 \
+            -f services/delivery-service/Dockerfile \
+            -t $REGISTRY/delivery-service:${{ github.sha }} .
+          docker push $REGISTRY/delivery-service:${{ github.sha }}
+
+      - name: Deploy delivery-service
+        run: |
+          gcloud run deploy delivery-service \
+            --image=$REGISTRY/delivery-service:${{ github.sha }} \
+            --region=$REGION \
+            --platform=managed \
+            --allow-unauthenticated \
+            --port=8005 \
+            --project=$PROJECT_ID
+
+  deploy-websocket-service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - id: auth
+        uses: google-github-actions/auth@v1
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v1
+
+      - name: Configure Docker
+        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+
+      - name: Build & Push websocket-service
+        run: |
+          docker build --platform linux/amd64 \
+            -f services/websocket-service/Dockerfile \
+            -t $REGISTRY/websocket-service:${{ github.sha }} .
+          docker push $REGISTRY/websocket-service:${{ github.sha }}
+
+      - name: Deploy websocket-service
+        run: |
+          gcloud run deploy websocket-service \
+            --image=$REGISTRY/websocket-service:${{ github.sha }} \
+            --region=$REGION \
+            --platform=managed \
+            --allow-unauthenticated \
+            --port=8007 \
+            --project=$PROJECT_ID
+
+  deploy-nginx-gateway:
+    runs-on: ubuntu-latest
+    needs: [deploy-user-service, deploy-menu-service, deploy-cart-service, deploy-order-service, deploy-payment-service, deploy-delivery-service, deploy-websocket-service]
+    steps:
+      - uses: actions/checkout@v3
+
+      - id: auth
+        uses: google-github-actions/auth@v1
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v1
+
+      - name: Configure Docker
+        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+
+      - name: Build & Push nginx-gateway
+        run: |
+          docker build --platform linux/amd64 \
+            -f services/nginx-gateway/Dockerfile \
+            -t $REGISTRY/nginx-gateway:${{ github.sha }} \
+            services/nginx-gateway/
+          docker push $REGISTRY/nginx-gateway:${{ github.sha }}
+
+      - name: Deploy nginx-gateway
+        run: |
+          gcloud run deploy nginx-gateway \
+            --image=$REGISTRY/nginx-gateway:${{ github.sha }} \
+            --region=$REGION \
+            --platform=managed \
+            --allow-unauthenticated \
+            --port=8080 \
+            --project=$PROJECT_ID
