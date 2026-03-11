@@ -227,7 +227,8 @@ jobs:
         run: |
           docker build --platform linux/amd64 \
             -f services/graph-service/Dockerfile \
-            -t $REGISTRY/graph-service:${{ github.sha }} .
+            -t $REGISTRY/graph-service:${{ github.sha }} \
+            services/graph-service/
           docker push $REGISTRY/graph-service:${{ github.sha }}
       - name: Deploy
         run: |
