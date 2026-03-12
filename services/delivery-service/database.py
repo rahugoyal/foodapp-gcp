@@ -13,13 +13,19 @@ DB_NAME     = os.getenv("DB_NAME", "foodapp")
 DB_USER     = os.getenv("DB_USER", "postgres")
 DB_PASSWORD = os.getenv("DB_PASSWORD", "")
 
-DATABASE_URL = f"postgresql://{DB_USER}:{quote_plus(DB_PASSWORD)}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+# Unix socket (Cloud Run) vs TCP (local)
+if DB_HOST.startswith("/cloudsql"):
+    DATABASE_URL = f"postgresql+psycopg2://{DB_USER}:{quote_plus(DB_PASSWORD)}@/{DB_NAME}?host={DB_HOST}"
+    connect_args = {}
+else:
+    DATABASE_URL = f"postgresql://{DB_USER}:{quote_plus(DB_PASSWORD)}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+    connect_args = {"sslmode": "require"}
 
 engine = create_engine(
     DATABASE_URL,
     pool_size=5,
     max_overflow=10,
-    connect_args={"sslmode": "require"}
+    connect_args=connect_args
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
