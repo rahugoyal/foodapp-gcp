@@ -15,21 +15,22 @@ DB_PASSWORD = os.getenv("DB_PASSWORD", "")
 
 DB_PASSWORD_ENCODED = quote_plus(DB_PASSWORD)
 
-DATABASE_URL = f"postgresql://{DB_USER}:{DB_PASSWORD_ENCODED}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+# Unix socket (Cloud Run) vs TCP (local)
+if DB_HOST.startswith("/cloudsql"):
+    DATABASE_URL = f"postgresql+psycopg2://{DB_USER}:{DB_PASSWORD_ENCODED}@/{DB_NAME}?host={DB_HOST}"
+    connect_args = {}
+else:
+    DATABASE_URL = f"postgresql://{DB_USER}:{DB_PASSWORD_ENCODED}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+    connect_args = {"sslmode": "require"}
 
 engine = create_engine(
     DATABASE_URL,
     pool_size=5,
     max_overflow=10,
-    connect_args={"sslmode": "require"}
+    connect_args=connect_args
 )
 
-SessionLocal = sessionmaker(
-    autocommit=False,
-    autoflush=False,
-    bind=engine
-)
-
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
 def get_db():
