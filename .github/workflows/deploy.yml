@@ -109,7 +109,7 @@ jobs:
             --region=$REGION --platform=managed \
             --allow-unauthenticated --port=8003 \
             --add-cloudsql-instances=foodapp-demo-2025:asia-south1:foodapp-db \
-            --set-env-vars="DB_HOST=/cloudsql/foodapp-demo-2025:asia-south1:foodapp-db,DB_PORT=5432,DB_NAME=foodapp,DB_USER=postgres,DB_PASSWORD=FoodAppDb2025,PROJECT_ID=foodapp-demo-2025,ORDER_TOPIC=order-notifications,GRAPH_SERVICE_URL=https://graph-service-r2kti67b4a-el.a.run.app" \
+            --set-env-vars="DB_HOST=/cloudsql/foodapp-demo-2025:asia-south1:foodapp-db,DB_PORT=5432,DB_NAME=foodapp,DB_USER=postgres,DB_PASSWORD=FoodAppDb2025,PROJECT_ID=foodapp-demo-2025,ORDER_TOPIC=order-notifications,GRAPH_SERVICE_URL=https://graph-service-r2kti67b4a-el.a.run.app,REDIS_HOST=noted-catfish-36391.upstash.io,REDIS_PORT=6379,REDIS_PASSWORD=AY4nAAIncDEzODU4OTc3NDczMDg0M2ZiYWNiNTVlOTZlNmQ3N2RjMXAxMzYzOTE,REDIS_SSL=true" \
             --project=$PROJECT_ID
 
   deploy-payment-service:
@@ -161,7 +161,7 @@ jobs:
             --region=$REGION --platform=managed \
             --allow-unauthenticated --port=8005 \
             --add-cloudsql-instances=foodapp-demo-2025:asia-south1:foodapp-db \
-            --set-env-vars="DB_HOST=/cloudsql/foodapp-demo-2025:asia-south1:foodapp-db,DB_PORT=5432,DB_NAME=foodapp,DB_USER=postgres,DB_PASSWORD=FoodAppDb2025,PROJECT_ID=foodapp-demo-2025,ORDER_TOPIC=order-notifications,GRAPH_SERVICE_URL=https://graph-service-r2kti67b4a-el.a.run.app" \
+            --set-env-vars="DB_HOST=/cloudsql/foodapp-demo-2025:asia-south1:foodapp-db,DB_PORT=5432,DB_NAME=foodapp,DB_USER=postgres,DB_PASSWORD=FoodAppDb2025,PROJECT_ID=foodapp-demo-2025,ORDER_TOPIC=order-notifications,GRAPH_SERVICE_URL=https://graph-service-r2kti67b4a-el.a.run.app,REDIS_HOST=noted-catfish-36391.upstash.io,REDIS_PORT=6379,REDIS_PASSWORD=AY4nAAIncDEzODU4OTc3NDczMDg0M2ZiYWNiNTVlOTZlNmQ3N2RjMXAxMzYzOTE,REDIS_SSL=true" \
             --project=$PROJECT_ID
 
   deploy-websocket-service:
