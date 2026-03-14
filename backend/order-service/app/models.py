@@ -34,7 +34,9 @@ class Order(Base):
     delivery_partner_id = Column(Integer, nullable=True)
     delivery_partner_name = Column(String(100), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
-    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    updated_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc)
+    )
 
     items = relationship("OrderItem", back_populates="order")
 

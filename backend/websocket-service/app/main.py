@@ -116,10 +116,12 @@ async def websocket_user(websocket: WebSocket, user_id: int):
                         if order_id not in manager.order_connections:
                             manager.order_connections[order_id] = set()
                         manager.order_connections[order_id].add(websocket)
-                        await websocket.send_json({
-                            "event": "subscribed",
-                            "order_id": order_id,
-                        })
+                        await websocket.send_json(
+                            {
+                                "event": "subscribed",
+                                "order_id": order_id,
+                            }
+                        )
             except json.JSONDecodeError:
                 await websocket.send_json({"event": "error", "message": "Invalid JSON"})
     except WebSocketDisconnect:

@@ -72,9 +72,7 @@ def add_to_cart(
     db: Session = Depends(get_db),
 ):
     existing = (
-        db.query(CartItem)
-        .filter(CartItem.user_id == user_id, CartItem.food_item_id == request.food_item_id)
-        .first()
+        db.query(CartItem).filter(CartItem.user_id == user_id, CartItem.food_item_id == request.food_item_id).first()
     )
 
     if existing:

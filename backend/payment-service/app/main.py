@@ -97,11 +97,7 @@ def confirm_payment(
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ):
-    payment = (
-        db.query(Payment)
-        .filter(Payment.id == request.payment_id, Payment.user_id == user_id)
-        .first()
-    )
+    payment = db.query(Payment).filter(Payment.id == request.payment_id, Payment.user_id == user_id).first()
     if not payment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment not found")
 
@@ -145,11 +141,7 @@ def fail_payment(
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ):
-    payment = (
-        db.query(Payment)
-        .filter(Payment.id == payment_id, Payment.user_id == user_id)
-        .first()
-    )
+    payment = db.query(Payment).filter(Payment.id == payment_id, Payment.user_id == user_id).first()
     if not payment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment not found")
 
