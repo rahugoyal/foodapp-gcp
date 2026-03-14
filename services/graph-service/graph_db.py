@@ -285,7 +285,6 @@ def get_user_context_bundle(user_id: str) -> dict:
 
     with d.session(database=DATABASE) as session:
 
-        # User's top items
         top_items = session.run("""
             MATCH (u:User {user_id: $user_id})-[r:ORDERED]->(i:Item)
             RETURN i.name AS name, i.is_veg AS is_veg,
@@ -294,46 +293,48 @@ def get_user_context_bundle(user_id: str) -> dict:
             LIMIT 5
         """, user_id=user_id)
 
-        # User's time patterns
         time_patterns = session.run("""
             MATCH (u:User {user_id: $user_id})-[:PLACED]->(o:Order)
-            RETURN o.time_of_day AS time_of_day,
-                   o.day_of_week AS day_of_week,
-                   count(o)      AS order_count
+            WITH o.time_of_day AS time_of_day,
+                 o.day_of_week AS day_of_week,
+                 count(o) AS order_count
             ORDER BY order_count DESC
             LIMIT 3
+            RETURN time_of_day, day_of_week, order_count
         """, user_id=user_id)
 
-        # Today's orders by this user
-        todays_orders = session.run("""
+        todays_result = session.run("""
             MATCH (u:User {user_id: $user_id})-[:PLACED]->(o:Order)
             WHERE o.created_at > $one_hour_ago
             RETURN count(o) AS count
         """, user_id=user_id, one_hour_ago=one_hour_ago)
+        todays_record = todays_result.single()
+        todays_orders = todays_record["count"] if todays_record else 0
 
-        # Trending in last 1 hour
         trending = session.run("""
             MATCH (o:Order)-[:CONTAINS]->(i:Item)
             WHERE o.created_at > $one_hour_ago
-            RETURN i.name AS name, count(o) AS count
+            WITH i.name AS name, count(o) AS count
             ORDER BY count DESC
             LIMIT 3
+            RETURN name, count
         """, one_hour_ago=one_hour_ago)
 
-        # User's weekly pattern
         weekly = session.run("""
             MATCH (u:User {user_id: $user_id})-[:PLACED]->(o:Order)
             WHERE o.created_at > $one_week_ago
-            RETURN o.day_of_week AS day,
-                   collect(DISTINCT o.time_of_day) AS times
-            ORDER BY count(o) DESC
+            WITH o.day_of_week AS day,
+                 collect(DISTINCT o.time_of_day) AS times,
+                 count(o) AS cnt
+            ORDER BY cnt DESC
             LIMIT 3
+            RETURN day, times
         """, user_id=user_id, one_week_ago=one_week_ago)
 
         return {
             "top_items":     [dict(r) for r in top_items],
             "time_patterns": [dict(r) for r in time_patterns],
-            "todays_orders": todays_orders.single()["count"] if todays_orders.peek() else 0,
+            "todays_orders": todays_orders,
             "trending":      [dict(r) for r in trending],
             "weekly":        [dict(r) for r in weekly]
         }
