@@ -56,3 +56,29 @@ def trace(order_id: str):
     if not steps:
         raise HTTPException(status_code=404, detail="Order not found in graph")
     return {"order_id": order_id, "trace": steps}
+
+from graph_db import get_trending_items, get_flash_deals, get_user_context_bundle
+
+@app.get("/graph/trending")
+def trending():
+    try:
+        items = get_trending_items()
+        return {"trending_items": items, "window": "last_1_hour"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/graph/flash-deals")
+def flash_deals():
+    try:
+        items = get_flash_deals()
+        return {"flash_deals": items, "window": "last_1_hour"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/graph/context/{user_id}")
+def user_context_bundle(user_id: str):
+    try:
+        context = get_user_context_bundle(user_id)
+        return {"user_id": user_id, "context": context}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
