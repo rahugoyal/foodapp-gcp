@@ -1,0 +1,144 @@
+version: "3.9"
+
+services:
+  # ─── PostgreSQL Database ──────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: foodie
+      POSTGRES_PASSWORD: foodie123
+      POSTGRES_DB: foodiedb
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U foodie -d foodiedb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ─── Google Pub/Sub Emulator ──────────────────────────────────
+  pubsub-emulator:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+    command: gcloud beta emulators pubsub start --host-port=0.0.0.0:8085
+    ports:
+      - "8085:8085"
+
+  # ─── Auth Service ─────────────────────────────────────────────
+  auth-service:
+    build:
+      context: ./backend
+      dockerfile: auth-service/Dockerfile
+    ports:
+      - "8001:8001"
+    environment:
+      DATABASE_URL: postgresql://foodie:foodie123@postgres:5432/foodiedb
+      JWT_SECRET_KEY: super-secret-jwt-key-change-in-production
+      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
+      GCP_PROJECT_ID: foodie-app-local
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ─── Food Service ─────────────────────────────────────────────
+  food-service:
+    build:
+      context: ./backend
+      dockerfile: food-service/Dockerfile
+    ports:
+      - "8002:8002"
+    environment:
+      DATABASE_URL: postgresql://foodie:foodie123@postgres:5432/foodiedb
+      JWT_SECRET_KEY: super-secret-jwt-key-change-in-production
+      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
+      GCP_PROJECT_ID: foodie-app-local
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ─── Order Service ────────────────────────────────────────────
+  order-service:
+    build:
+      context: ./backend
+      dockerfile: order-service/Dockerfile
+    ports:
+      - "8003:8003"
+    environment:
+      DATABASE_URL: postgresql://foodie:foodie123@postgres:5432/foodiedb
+      JWT_SECRET_KEY: super-secret-jwt-key-change-in-production
+      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
+      GCP_PROJECT_ID: foodie-app-local
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ─── Payment Service ──────────────────────────────────────────
+  payment-service:
+    build:
+      context: ./backend
+      dockerfile: payment-service/Dockerfile
+    ports:
+      - "8004:8004"
+    environment:
+      DATABASE_URL: postgresql://foodie:foodie123@postgres:5432/foodiedb
+      JWT_SECRET_KEY: super-secret-jwt-key-change-in-production
+      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
+      GCP_PROJECT_ID: foodie-app-local
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ─── Delivery Service ─────────────────────────────────────────
+  delivery-service:
+    build:
+      context: ./backend
+      dockerfile: delivery-service/Dockerfile
+    ports:
+      - "8005:8005"
+    environment:
+      DATABASE_URL: postgresql://foodie:foodie123@postgres:5432/foodiedb
+      JWT_SECRET_KEY: super-secret-jwt-key-change-in-production
+      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
+      GCP_PROJECT_ID: foodie-app-local
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ─── WebSocket Service ────────────────────────────────────────
+  websocket-service:
+    build:
+      context: ./backend
+      dockerfile: websocket-service/Dockerfile
+    ports:
+      - "8006:8006"
+    environment:
+      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
+      GCP_PROJECT_ID: foodie-app-local
+    depends_on:
+      - pubsub-emulator
+
+  # ─── API Gateway ──────────────────────────────────────────────
+  gateway:
+    build:
+      context: ./backend
+      dockerfile: gateway/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      AUTH_SERVICE_URL: http://auth-service:8001
+      FOOD_SERVICE_URL: http://food-service:8002
+      ORDER_SERVICE_URL: http://order-service:8003
+      PAYMENT_SERVICE_URL: http://payment-service:8004
+      DELIVERY_SERVICE_URL: http://delivery-service:8005
+      WEBSOCKET_SERVICE_URL: http://websocket-service:8006
+    depends_on:
+      - auth-service
+      - food-service
+      - order-service
+      - payment-service
+      - delivery-service
+      - websocket-service
+
+volumes:
+  postgres_data:

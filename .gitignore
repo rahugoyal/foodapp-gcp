@@ -1,19 +1,40 @@
 # Python
 __pycache__/
-*.pyc
-*.pyo
-venv/
+*.py[cod]
+*$py.class
 *.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.venv/
+venv/
+env/
 
-# Environment files (contains secrets!)
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+*.apk
+*.aab
+
+# Environment
 .env
+*.env.local
 
-# GCP credentials (never push this!)
-*.json
-foodapp-key.json
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
 
-# Mac
+# OS
 .DS_Store
+Thumbs.db
 
 # Docker
-*.tar
+docker-compose.override.yml
