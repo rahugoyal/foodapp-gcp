@@ -16,6 +16,9 @@ GRAPH_SERVICE_URL = os.getenv(
     "https://graph-service-r2kti67b4a-el.a.run.app"
 )
 
+# GitHub OAuth token for Copilot auth on Cloud Run
+GITHUB_TOKEN = os.getenv("GITHUB_COPILOT_TOKEN", "")
+
 class SupportRequest(BaseModel):
     order_id : str
     user_id  : str
@@ -30,9 +33,13 @@ class AnalyzeRequest(BaseModel):
 
 async def ask_copilot(prompt: str) -> str:
     start = time.time()
-    print(f"⏱️ Copilot started at {start}")
     
-    client  = CopilotClient()
+    # Pass github_token for Cloud Run authentication
+    client_options = {}
+    if GITHUB_TOKEN:
+        client_options["github_token"] = GITHUB_TOKEN
+    
+    client  = CopilotClient(client_options if client_options else None)
     await client.start()
     print(f"⏱️ Client started: {time.time() - start:.1f}s")
 
@@ -46,7 +53,7 @@ async def ask_copilot(prompt: str) -> str:
     done   = asyncio.Event()
 
     def on_event(event):
-        print(f"⏱️ Event received: {event.type.value} at {time.time() - start:.1f}s")
+        print(f"⏱️ Event: {event.type.value} at {time.time() - start:.1f}s")
         if event.type.value == "assistant.message":
             result["response"] = event.data.content
         elif event.type.value == "session.idle":
@@ -70,23 +77,17 @@ async def ask_copilot(prompt: str) -> str:
 
 async def get_order_trace(order_id: str) -> dict:
     async with httpx.AsyncClient(timeout=10) as client:
-        r = await client.get(
-            f"{GRAPH_SERVICE_URL}/graph/trace/{order_id}"
-        )
+        r = await client.get(f"{GRAPH_SERVICE_URL}/graph/trace/{order_id}")
         return r.json() if r.status_code == 200 else {}
 
 async def get_user_context(user_id: str) -> dict:
     async with httpx.AsyncClient(timeout=10) as client:
-        r = await client.get(
-            f"{GRAPH_SERVICE_URL}/graph/context/{user_id}"
-        )
+        r = await client.get(f"{GRAPH_SERVICE_URL}/graph/context/{user_id}")
         return r.json() if r.status_code == 200 else {}
 
 async def get_recommendations(user_id: str) -> dict:
     async with httpx.AsyncClient(timeout=10) as client:
-        r = await client.get(
-            f"{GRAPH_SERVICE_URL}/graph/recommend/{user_id}"
-        )
+        r = await client.get(f"{GRAPH_SERVICE_URL}/graph/recommend/{user_id}")
         return r.json() if r.status_code == 200 else {}
 
 @app.get("/health")
@@ -104,28 +105,18 @@ async def support(request: SupportRequest):
         Be empathetic, brief and solution-focused.
         Always end with a positive note.
         
-        ORDER TRACE:
-        {trace}
-        
+        ORDER TRACE: {trace}
         USER CONTEXT:
         - Top items: {context.get('context', {}).get('top_items', [])}
         - Order pattern: {context.get('context', {}).get('time_patterns', [])}
         
-        CUSTOMER QUESTION:
-        {request.question}
+        CUSTOMER QUESTION: {request.question}
         
         Reply in 2-3 sentences max.
-        If order is delayed, acknowledge and apologize.
-        If order is on time, reassure the customer.
         """
 
         response = await ask_copilot(prompt)
-        return {
-            "order_id": request.order_id,
-            "answer":   response,
-            "source":   "copilot"
-        }
-
+        return {"order_id": request.order_id, "answer": response, "source": "copilot"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -135,31 +126,16 @@ async def recommend(request: RecommendRequest):
         context = await get_user_context(request.user_id)
         recs    = await get_recommendations(request.user_id)
 
-        top_items = context.get('context', {}).get('top_items', [])
-        rec_items = recs.get('recommended_items', [])
-
         prompt = f"""
         You are a friendly food recommendation assistant.
-        
-        USER PROFILE:
-        - Favourite items: {top_items}
-        - Budget: ₹{request.budget}
-        
-        ITEMS OTHERS ORDERED:
-        {rec_items}
-        
-        Suggest 3 items within budget ₹{request.budget}.
-        Be specific with item names and prices.
-        Use emojis. Max 3 sentences.
+        USER PROFILE: {context.get('context', {}).get('top_items', [])}
+        Budget: ₹{request.budget}
+        OTHERS ORDERED: {recs.get('recommended_items', [])}
+        Suggest 3 items within budget. Use emojis. Max 3 sentences.
         """
 
         response = await ask_copilot(prompt)
-        return {
-            "user_id": request.user_id,
-            "answer":  response,
-            "source":  "copilot"
-        }
-
+        return {"user_id": request.user_id, "answer": response, "source": "copilot"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -170,26 +146,13 @@ async def analyze(request: AnalyzeRequest):
         ctx     = context.get('context', {})
 
         prompt = f"""
-        You are a food ordering analyst.
-        Analyze this user's ordering patterns and give
-        3 interesting insights.
-        
-        DATA:
-        - Top items: {ctx.get('top_items', [])}
-        - Order times: {ctx.get('time_patterns', [])}
-        - Weekly pattern: {ctx.get('weekly', [])}
-        - Today's orders: {ctx.get('todays_orders', 0)}
-        
-        Give 3 short insights with emojis.
-        Be fun and engaging!
+        Analyze this food ordering data and give 3 insights with emojis.
+        Top items: {ctx.get('top_items', [])}
+        Order times: {ctx.get('time_patterns', [])}
+        Weekly: {ctx.get('weekly', [])}
         """
 
         response = await ask_copilot(prompt)
-        return {
-            "user_id":  request.user_id,
-            "insights": response,
-            "source":   "copilot"
-        }
-
+        return {"user_id": request.user_id, "insights": response, "source": "copilot"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

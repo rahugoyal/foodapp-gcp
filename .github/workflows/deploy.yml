@@ -214,7 +214,7 @@ jobs:
             --image=$REGISTRY/ai-service:${{ github.sha }} \
             --region=$REGION --platform=managed \
             --allow-unauthenticated --port=8080 \
-            --set-env-vars="GRAPH_SERVICE_URL=https://graph-service-r2kti67b4a-el.a.run.app" \
+            --set-env-vars="GRAPH_SERVICE_URL=https://graph-service-r2kti67b4a-el.a.run.app,GITHUB_COPILOT_TOKEN=ghu_1691GqEAblagJRB8jcxLRBcrQDOuTq3lJ9bn" \
             --project=$PROJECT_ID
   deploy-nginx-gateway:
     runs-on: ubuntu-latest
