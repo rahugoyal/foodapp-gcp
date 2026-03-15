@@ -61,8 +61,11 @@ async def ask_copilot(prompt: str) -> str:
         if event.type.value == "assistant.message":
             result["response"] = event.data.content
         elif event.type.value == "session.error":
-            print(f"❌ Session error: {event.data}")
-            result["response"] = f"Error: {event.data}"
+            error_type = getattr(event.data, 'error_type', 'unknown')
+            message    = getattr(event.data, 'message', 'unknown')
+            status     = getattr(event.data, 'status_code', 'unknown')
+            print(f"❌ error_type={error_type} message={message} status={status}")
+            result["response"] = f"Error: {error_type} - {message}"
             done.set()
         elif event.type.value == "session.idle":
             done.set()
