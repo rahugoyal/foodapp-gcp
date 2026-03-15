@@ -36,8 +36,11 @@ class AnalyzeRequest(BaseModel):
 async def ask_copilot(prompt: str) -> str:
     start = time.time()
 
-    # Set token in environment for CLI binary
-    os.environ["COPILOT_GITHUB_TOKEN"] = GITHUB_TOKEN
+    # Set all possible token env vars
+    os.environ["COPILOT_GITHUB_TOKEN"]    = GITHUB_TOKEN
+    os.environ["COPILOT_SDK_AUTH_TOKEN"]  = GITHUB_TOKEN
+    os.environ["GH_TOKEN"]                = GITHUB_TOKEN
+    os.environ["GITHUB_TOKEN"]            = GITHUB_TOKEN
 
     client = CopilotClient({
         "cli_path":           "/usr/local/bin/copilot",
@@ -45,7 +48,10 @@ async def ask_copilot(prompt: str) -> str:
         "use_logged_in_user": False,
         "env": {
             **dict(os.environ),
-            "COPILOT_GITHUB_TOKEN": GITHUB_TOKEN
+            "COPILOT_GITHUB_TOKEN":   GITHUB_TOKEN,
+            "COPILOT_SDK_AUTH_TOKEN": GITHUB_TOKEN,
+            "GH_TOKEN":               GITHUB_TOKEN,
+            "GITHUB_TOKEN":           GITHUB_TOKEN
         }
     })
     await client.start()
