@@ -46,6 +46,7 @@ async def ask_copilot(prompt: str) -> str:
         "cli_path":           "/usr/local/bin/copilot",
         "github_token":       GITHUB_TOKEN,
         "use_logged_in_user": False,
+        "cli_args": ["--auth-token-env", "COPILOT_GITHUB_TOKEN"],
         "env": {
             **dict(os.environ),
             "COPILOT_GITHUB_TOKEN":   GITHUB_TOKEN,

@@ -15,8 +15,9 @@ RUN curl -L https://github.com/github/copilot-cli/releases/download/v1.0.5/copil
     chmod +x /usr/local/bin/copilot && \
     rm /tmp/copilot.tar.gz
 
-# Verify binary works
+# Verify binary works and check auth flags
 RUN copilot --version || true
+RUN copilot --help 2>&1 | grep -i auth || true
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
