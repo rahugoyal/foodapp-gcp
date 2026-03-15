@@ -40,6 +40,7 @@ async def ask_copilot(prompt: str) -> str:
     os.environ["COPILOT_GITHUB_TOKEN"] = GITHUB_TOKEN
 
     client = CopilotClient({
+        "cli_path":           "/usr/local/bin/copilot",
         "github_token":       GITHUB_TOKEN,
         "use_logged_in_user": False
     })
