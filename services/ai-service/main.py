@@ -31,6 +31,7 @@ class AnalyzeRequest(BaseModel):
 
 # ── Copilot Helper ─────────────────────────────────────────
 
+# Change ask_copilot function timeout
 async def ask_copilot(prompt: str) -> str:
     client  = CopilotClient()
     await client.start()
@@ -51,7 +52,12 @@ async def ask_copilot(prompt: str) -> str:
 
     session.on(on_event)
     await session.send({"prompt": prompt})
-    await done.wait()
+
+    # ← Change timeout to 30 seconds
+    try:
+        await asyncio.wait_for(done.wait(), timeout=30.0)
+    except asyncio.TimeoutError:
+        result["response"] = "Sorry, I'm taking too long. Please try again!"
 
     await session.disconnect()
     await client.stop()
