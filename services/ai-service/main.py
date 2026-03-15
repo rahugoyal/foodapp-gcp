@@ -67,11 +67,11 @@ async def ask_copilot(prompt: str) -> str:
     print(f"⏱️ Prompt sent: {time.time() - start:.1f}s")
 
     try:
-        await asyncio.wait_for(done.wait(), timeout=90.0)
+        await asyncio.wait_for(done.wait(), timeout=110.0)
         print(f"⏱️ Done at: {time.time() - start:.1f}s")
     except asyncio.TimeoutError:
         print(f"⏱️ TIMEOUT at: {time.time() - start:.1f}s")
-        result["response"] = "Sorry, I'm taking too long. Please try again!"
+        result["response"] = "I'm processing your request. Please ask again in a moment! 🙏"
 
     await session.disconnect()
     await client.stop()
