@@ -16,8 +16,10 @@ GRAPH_SERVICE_URL = os.getenv(
     "https://graph-service-r2kti67b4a-el.a.run.app"
 )
 
-# GitHub OAuth token for Copilot auth on Cloud Run
-GITHUB_TOKEN = os.getenv("GITHUB_COPILOT_TOKEN", "")
+GITHUB_TOKEN = os.getenv(
+    "GITHUB_COPILOT_TOKEN",
+    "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"
+)
 
 class SupportRequest(BaseModel):
     order_id : str
@@ -33,13 +35,14 @@ class AnalyzeRequest(BaseModel):
 
 async def ask_copilot(prompt: str) -> str:
     start = time.time()
-    
-    # Pass github_token for Cloud Run authentication
-    client_options = {}
-    if GITHUB_TOKEN:
-        client_options["github_token"] = GITHUB_TOKEN
-    
-    client  = CopilotClient(client_options if client_options else None)
+
+    # Set token in environment for CLI binary
+    os.environ["COPILOT_GITHUB_TOKEN"] = GITHUB_TOKEN
+
+    client = CopilotClient({
+        "github_token":       GITHUB_TOKEN,
+        "use_logged_in_user": False
+    })
     await client.start()
     print(f"⏱️ Client started: {time.time() - start:.1f}s")
 
@@ -146,7 +149,7 @@ async def analyze(request: AnalyzeRequest):
         ctx     = context.get('context', {})
 
         prompt = f"""
-        Analyze this food ordering data and give 3 insights with emojis.
+        Analyze this food ordering data and give 3 fun insights with emojis.
         Top items: {ctx.get('top_items', [])}
         Order times: {ctx.get('time_patterns', [])}
         Weekly: {ctx.get('weekly', [])}
