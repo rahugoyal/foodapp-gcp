@@ -15,9 +15,13 @@ RUN curl -L https://github.com/github/copilot-cli/releases/download/v1.0.5/copil
     chmod +x /usr/local/bin/copilot && \
     rm /tmp/copilot.tar.gz
 
-# Verify binary works and check auth flags
+# Verify binary works
 RUN copilot --version || true
-RUN copilot --help 2>&1 | grep -i auth || true
+
+# Pre-configure Copilot auth using token
+# Create copilot config directory and hosts file
+RUN mkdir -p /root/.copilot && \
+    echo '{"github.com:Iv1.b507a08c87ecfe98":{"user":"rahugoyal","oauth_token":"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","githubAppId":"Iv1.b507a08c87ecfe98"}}' > /root/.copilot/hosts.json
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

@@ -44,15 +44,14 @@ async def ask_copilot(prompt: str) -> str:
 
     client = CopilotClient({
         "cli_path":           "/usr/local/bin/copilot",
-        "github_token":       GITHUB_TOKEN,
-        "use_logged_in_user": False,
-        "cli_args": ["--auth-token-env", "COPILOT_GITHUB_TOKEN"],
+        "use_logged_in_user": True,
         "env": {
             **dict(os.environ),
             "COPILOT_GITHUB_TOKEN":   GITHUB_TOKEN,
             "COPILOT_SDK_AUTH_TOKEN": GITHUB_TOKEN,
             "GH_TOKEN":               GITHUB_TOKEN,
-            "GITHUB_TOKEN":           GITHUB_TOKEN
+            "GITHUB_TOKEN":           GITHUB_TOKEN,
+            "HOME":                   "/root"
         }
     })
     await client.start()
