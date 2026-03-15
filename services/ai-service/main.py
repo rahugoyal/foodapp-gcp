@@ -58,8 +58,12 @@ async def ask_copilot(prompt: str) -> str:
     print(f"⏱️ Client started: {time.time() - start:.1f}s")
 
     session = await client.create_session({
-        "model": "gpt-4.1",
-        "on_permission_request": PermissionHandler.approve_all
+        "model": "gpt-4o",
+        "on_permission_request": PermissionHandler.approve_all,
+        "provider": {
+            "type": "github-copilot",
+            "bearer_token": GITHUB_TOKEN
+        }
     })
     print(f"⏱️ Session created: {time.time() - start:.1f}s")
 
