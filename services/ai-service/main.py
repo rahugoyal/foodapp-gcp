@@ -1,6 +1,7 @@
 import asyncio
 import os
 import httpx
+import time
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from copilot import CopilotClient, PermissionHandler
@@ -15,8 +16,6 @@ GRAPH_SERVICE_URL = os.getenv(
     "https://graph-service-r2kti67b4a-el.a.run.app"
 )
 
-# ── Request Models ─────────────────────────────────────────
-
 class SupportRequest(BaseModel):
     order_id : str
     user_id  : str
@@ -29,22 +28,25 @@ class RecommendRequest(BaseModel):
 class AnalyzeRequest(BaseModel):
     user_id : str
 
-# ── Copilot Helper ─────────────────────────────────────────
-
-# Change ask_copilot function timeout
 async def ask_copilot(prompt: str) -> str:
+    start = time.time()
+    print(f"⏱️ Copilot started at {start}")
+    
     client  = CopilotClient()
     await client.start()
+    print(f"⏱️ Client started: {time.time() - start:.1f}s")
 
     session = await client.create_session({
         "model": "gpt-4.1",
         "on_permission_request": PermissionHandler.approve_all
     })
+    print(f"⏱️ Session created: {time.time() - start:.1f}s")
 
     result = {"response": ""}
     done   = asyncio.Event()
 
     def on_event(event):
+        print(f"⏱️ Event received: {event.type.value} at {time.time() - start:.1f}s")
         if event.type.value == "assistant.message":
             result["response"] = event.data.content
         elif event.type.value == "session.idle":
@@ -52,19 +54,19 @@ async def ask_copilot(prompt: str) -> str:
 
     session.on(on_event)
     await session.send({"prompt": prompt})
+    print(f"⏱️ Prompt sent: {time.time() - start:.1f}s")
 
-    # ← Change timeout to 30 seconds
     try:
-        await asyncio.wait_for(done.wait(), timeout=30.0)
+        await asyncio.wait_for(done.wait(), timeout=90.0)
+        print(f"⏱️ Done at: {time.time() - start:.1f}s")
     except asyncio.TimeoutError:
+        print(f"⏱️ TIMEOUT at: {time.time() - start:.1f}s")
         result["response"] = "Sorry, I'm taking too long. Please try again!"
 
     await session.disconnect()
     await client.stop()
 
     return result["response"]
-
-# ── Graph Helpers ──────────────────────────────────────────
 
 async def get_order_trace(order_id: str) -> dict:
     async with httpx.AsyncClient(timeout=10) as client:
@@ -87,25 +89,16 @@ async def get_recommendations(user_id: str) -> dict:
         )
         return r.json() if r.status_code == 200 else {}
 
-# ── Endpoints ──────────────────────────────────────────────
-
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "ai-service"}
 
-
 @app.post("/ai/support")
 async def support(request: SupportRequest):
-    """
-    Customer asks about their order
-    Copilot answers with full context
-    """
     try:
-        # Get order trace from graph
         trace   = await get_order_trace(request.order_id)
         context = await get_user_context(request.user_id)
 
-        # Build intelligent prompt
         prompt = f"""
         You are a helpful food delivery support agent.
         Be empathetic, brief and solution-focused.
@@ -136,12 +129,8 @@ async def support(request: SupportRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-
 @app.post("/ai/recommend")
 async def recommend(request: RecommendRequest):
-    """
-    Personalized menu recommendations with budget
-    """
     try:
         context = await get_user_context(request.user_id)
         recs    = await get_recommendations(request.user_id)
@@ -166,20 +155,16 @@ async def recommend(request: RecommendRequest):
 
         response = await ask_copilot(prompt)
         return {
-            "user_id":  request.user_id,
-            "answer":   response,
-            "source":   "copilot"
+            "user_id": request.user_id,
+            "answer":  response,
+            "source":  "copilot"
         }
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-
 @app.post("/ai/analyze")
 async def analyze(request: AnalyzeRequest):
-    """
-    Analyze user's order patterns and give insights
-    """
     try:
         context = await get_user_context(request.user_id)
         ctx     = context.get('context', {})
@@ -201,7 +186,7 @@ async def analyze(request: AnalyzeRequest):
 
         response = await ask_copilot(prompt)
         return {
-            "user_id": request.user_id,
+            "user_id":  request.user_id,
             "insights": response,
             "source":   "copilot"
         }
