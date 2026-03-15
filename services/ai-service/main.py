@@ -42,7 +42,11 @@ async def ask_copilot(prompt: str) -> str:
     client = CopilotClient({
         "cli_path":           "/usr/local/bin/copilot",
         "github_token":       GITHUB_TOKEN,
-        "use_logged_in_user": False
+        "use_logged_in_user": False,
+        "env": {
+            **dict(os.environ),
+            "COPILOT_GITHUB_TOKEN": GITHUB_TOKEN
+        }
     })
     await client.start()
     print(f"⏱️ Client started: {time.time() - start:.1f}s")
