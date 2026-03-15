@@ -62,7 +62,8 @@ async def ask_copilot(prompt: str) -> str:
         "on_permission_request": PermissionHandler.approve_all,
         "provider": {
             "type": "github-copilot",
-            "bearer_token": GITHUB_TOKEN
+            "bearer_token": GITHUB_TOKEN,
+            "base_url": "https://api.githubcopilot.com"
         }
     })
     print(f"⏱️ Session created: {time.time() - start:.1f}s")
