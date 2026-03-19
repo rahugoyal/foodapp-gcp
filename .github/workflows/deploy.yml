@@ -243,9 +243,36 @@ jobs:
             --allow-unauthenticated --port=8080 \
             --set-env-vars="REDIS_HOST=noted-catfish-36391.upstash.io,REDIS_PORT=6379,REDIS_PASSWORD=AY4nAAIncDEzODU4OTc3NDczMDg0M2ZiYWNiNTVlOTZlNmQ3N2RjMXAxMzYzOTE,REDIS_SSL=true" \
             --project=$PROJECT_ID
+
+  deploy-search-service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - id: auth
+        uses: google-github-actions/auth@v1
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      - uses: google-github-actions/setup-gcloud@v1
+      - name: Configure Docker
+        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+      - name: Build & Push
+        run: |
+          docker build --platform linux/amd64 \
+            -f services/search-service/Dockerfile \
+            -t $REGISTRY/search-service:${{ github.sha }} \
+            services/search-service/
+          docker push $REGISTRY/search-service:${{ github.sha }}
+      - name: Deploy
+        run: |
+          gcloud run deploy search-service \
+            --image=$REGISTRY/search-service:${{ github.sha }} \
+            --region=$REGION --platform=managed \
+            --allow-unauthenticated --port=8080 \
+            --set-env-vars="ES_URL=https://a362e75c6ff24663a7ca80e8d69d517c.asia-south1.gcp.elastic-cloud.com:443,ES_API_KEY=ZWcyUUJaMEJjalNZcHo1SHJfWDc6YVpBSzhmZ0dLaGFmem94amJPaGRmQQ==,MENU_SERVICE_URL=https://menu-service-r2kti67b4a-el.a.run.app" \
+            --project=$PROJECT_ID
   deploy-nginx-gateway:
     runs-on: ubuntu-latest
-    needs: [deploy-user-service, deploy-menu-service, deploy-cart-service, deploy-order-service, deploy-payment-service, deploy-delivery-service, deploy-websocket-service, deploy-graph-service, deploy-ai-service, deploy-booking-service]
+    needs: [deploy-user-service, deploy-menu-service, deploy-cart-service, deploy-order-service, deploy-payment-service, deploy-delivery-service, deploy-websocket-service, deploy-graph-service, deploy-ai-service, deploy-booking-service, deploy-search-service]
     steps:
       - uses: actions/checkout@v3
       - id: auth
