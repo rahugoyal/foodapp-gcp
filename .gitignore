@@ -19,6 +19,11 @@ foodapp-key.json
 # Docker
 *.tar
 
+# Local SQLite databases (checkpoints & HITL approvals)
+*.db
+*.db-wal
+*.db-shm
+
 # Android / Gradle
 foodappfrontend/.gradle/
 foodappfrontend/.kotlin/

@@ -65,6 +65,18 @@ class Settings(BaseModel):
         gt=0,
     )
 
+    # Remote A2A agent URL (local port 8010 now; swap to Cloud Run URL later)
+    restaurant_agent_url: str = Field(
+        default_factory=lambda: os.getenv(
+            "RESTAURANT_AGENT_URL", "http://localhost:8010"
+        ).rstrip("/")
+    )
+
+    # Admin approval key (local dev; replace with RBAC JWT role in production)
+    admin_api_key: str = Field(
+        default_factory=lambda: os.getenv("ADMIN_API_KEY", "dev-admin-key-change-me")
+    )
+
     # Policy knowledge base & hard limits
     # Keep numbers synced with docs/policies/02_refund_and_payment_policy.md
     policies_dir: Path = BASE_DIR / "docs" / "policies"

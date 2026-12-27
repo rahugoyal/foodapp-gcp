@@ -6,8 +6,7 @@ from pypdf import PdfReader
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
-from app.knowledge.base import BasePolicyStore, PolicyDocument
-
+from app.knowledge.base import BasePolicyStore, PolicyChunk, PolicyDocument
 logger = get_logger(__name__)
 
 # Tiny stop-word list so words like "what", "is", "my" don't skew matching
@@ -101,6 +100,19 @@ class LocalFilePolicyStore(BasePolicyStore):
 
         scored.sort(key=lambda pair: pair[0], reverse=True)
         return [doc for _, doc in scored[:top_k]]
+
+    def search_chunks(self, query: str, top_k: int = 3) -> list[PolicyChunk]:
+        """Fallback: return whole matching docs as single chunks (BM25PolicyStore handles section chunking)."""
+        return [
+            PolicyChunk(
+                policy_id=doc.policy_id,
+                title=doc.title,
+                section=doc.title,
+                content=doc.content,
+                source_format=doc.source_format,
+            )
+            for doc in self.search(query, top_k=top_k)
+        ]
 
 
 @lru_cache(maxsize=1)
