@@ -14,8 +14,3 @@ class ChatResponse(BaseModel):
     status: Literal["completed", "awaiting_approval", "blocked"]
     reply: str
     pending_actions: list[dict[str, Any]] = Field(default_factory=list)
-
-
-class ApprovalRequest(BaseModel):
-    thread_id: str
-    decision: Literal["approve", "reject"]

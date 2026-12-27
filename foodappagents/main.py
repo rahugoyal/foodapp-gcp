@@ -8,7 +8,7 @@ from app.core.config import get_settings
 from app.core.logging import setup_logging
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from app.core.config import BASE_DIR
-from app.agents.supervisor_graph import get_v2_support_graph
+from app.agents.deep_support_agent import get_deep_support_agent
 
 CHECKPOINT_DB = str(BASE_DIR / "checkpoints.db")
 
@@ -16,7 +16,7 @@ CHECKPOINT_DB = str(BASE_DIR / "checkpoints.db")
 async def lifespan(app: FastAPI):
     setup_logging("INFO")
     async with AsyncSqliteSaver.from_conn_string(CHECKPOINT_DB) as checkpointer:
-        app.state.agent = get_v2_support_graph(checkpointer)
+        app.state.agent = get_deep_support_agent(checkpointer)
         yield
 
 

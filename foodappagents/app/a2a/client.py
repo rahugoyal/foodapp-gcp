@@ -2,26 +2,27 @@ import uuid
 from typing import Any
 
 import httpx
+from a2a.client import A2ACardResolver
+from a2a.types import AgentCard as ProtoAgentCard
 
-from app.a2a.schemas import A2ATaskResponse, AgentCard
+from app.a2a.schemas import A2ATaskResponse
 from app.core.logging import get_logger, get_trace_id
 
 logger = get_logger(__name__)
 
-# Simple in-memory cache so we don't re-fetch /.well-known/agent.json on every call
-_card_cache: dict[str, AgentCard] = {}
+# Cache discovered A2A v1 protobuf AgentCards by base URL
+_card_cache: dict[str, ProtoAgentCard] = {}
 
 
-async def discover_agent(base_url: str, timeout: float = 10.0) -> AgentCard:
-    """Fetch and cache a remote agent's identity card from /.well-known/agent.json."""
+async def discover_agent(base_url: str, timeout: float = 10.0) -> ProtoAgentCard:
+    """Discover and cache a remote agent's official A2A v1 card via A2ACardResolver."""
     url = base_url.rstrip("/")
     if url in _card_cache:
         return _card_cache[url]
 
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        resp = await client.get(f"{url}/.well-known/agent.json")
-        resp.raise_for_status()
-        card = AgentCard.model_validate(resp.json())
+    async with httpx.AsyncClient(timeout=timeout) as http_client:
+        resolver = A2ACardResolver(httpx_client=http_client, base_url=url)
+        card = await resolver.get_agent_card()
 
     _card_cache[url] = card
     logger.info(
@@ -31,14 +32,22 @@ async def discover_agent(base_url: str, timeout: float = 10.0) -> AgentCard:
     return card
 
 
+def _resolve_endpoint(card: ProtoAgentCard, base_url: str) -> str:
+    """Read target endpoint URL from the official A2A v1 AgentCard."""
+    if card.supported_interfaces:
+        return card.supported_interfaces[0].url
+    return f"{base_url.rstrip('/')}/a2a"
+
+
 async def send_task(
     base_url: str,
     message: str,
     timeout: float = 20.0,
 ) -> A2ATaskResponse:
-    """Discover remote agent, send JSON-RPC 2.0 `tasks/send`, and return normalized reply."""
+    """Discover remote agent with A2ACardResolver and send JSON-RPC `tasks/send`."""
     url = base_url.rstrip("/")
     card = await discover_agent(url, timeout=timeout)
+    endpoint = _resolve_endpoint(card, url)
 
     task_id = f"task-{uuid.uuid4().hex[:8]}"
     payload: dict[str, Any] = {
@@ -56,7 +65,7 @@ async def send_task(
     headers = {"X-Request-ID": get_trace_id()}
 
     async with httpx.AsyncClient(timeout=timeout) as client:
-        resp = await client.post(f"{url}{card.endpoint}", json=payload, headers=headers)
+        resp = await client.post(endpoint, json=payload, headers=headers)
         resp.raise_for_status()
         data = resp.json()
 
@@ -72,6 +81,7 @@ async def send_task(
                 "remote_agent": card.name,
                 "task_id": task_id,
                 "state": state,
+                "endpoint": endpoint,
             }
         },
     )

@@ -54,20 +54,19 @@ fun SupportChatScreen(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     if (uiState.awaitingApproval) {
-                        Row(
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            shape = RoundedCornerShape(10.dp)
                         ) {
-                            Button(
-                                onClick = { viewModel.decideApproval("approve") },
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Approve") }
-                            OutlinedButton(
-                                onClick = { viewModel.decideApproval("reject") },
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Reject") }
+                            Text(
+                                text = "Awaiting human support approval. Our team will review your request shortly.",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
                         }
                     }
 
