@@ -70,6 +70,18 @@ class Settings(BaseModel):
     policies_dir: Path = BASE_DIR / "docs" / "policies"
     pdfs_dir: Path = BASE_DIR / "docs" / "pdfs"
 
+    # Redis (for 5-day persistent chat history across logout/restart)
+    redis_host: str = Field(default_factory=lambda: os.getenv("REDIS_HOST", "localhost"))
+    redis_port: int = Field(default_factory=lambda: int(os.getenv("REDIS_PORT", "6379")))
+    redis_password: str | None = Field(default_factory=lambda: os.getenv("REDIS_PASSWORD") or None)
+    redis_ssl: bool = Field(
+        default_factory=lambda: os.getenv("REDIS_SSL", "false").lower() == "true"
+    )
+    chat_history_ttl_days: int = Field(
+        default_factory=lambda: int(os.getenv("CHAT_HISTORY_TTL_DAYS", "5")),
+        gt=0,
+    )
+
     auto_refund_max_amount: float = Field(
         default_factory=lambda: float(os.getenv("AUTO_REFUND_MAX_AMOUNT", "300")),
         ge=0,

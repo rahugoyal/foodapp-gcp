@@ -40,6 +40,54 @@ class SupportChatViewModel @Inject constructor(
 
     private val httpClient = OkHttpClient()
 
+    init {
+        loadHistory()
+    }
+
+    fun loadHistory() {
+        val token = tokenManager.getAccessToken() ?: return
+        viewModelScope.launch {
+            try {
+                val request = Request.Builder()
+                    .url("${Constants.AGENT_URL}agent/chat/history")
+                    .addHeader("Authorization", "Bearer $token")
+                    .get()
+                    .build()
+
+                val (ok, body) = withContext(Dispatchers.IO) {
+                    httpClient.newCall(request).execute().use { resp ->
+                        Pair(resp.isSuccessful, resp.body?.string().orEmpty())
+                    }
+                }
+
+                if (ok && body.isNotBlank()) {
+                    val json = JSONObject(body)
+                    val savedThreadId = json.optString("thread_id", "")
+                    val arr = json.optJSONArray("messages")
+                    val loaded = mutableListOf<SupportMessage>()
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.getJSONObject(i)
+                            loaded.add(
+                                SupportMessage(
+                                    text = obj.optString("text", ""),
+                                    isUser = obj.optBoolean("is_user", false),
+                                    status = obj.optString("status", "completed")
+                                )
+                            )
+                        }
+                    }
+                    _uiState.value = _uiState.value.copy(
+                        messages = loaded,
+                        threadId = savedThreadId.ifBlank { null }
+                    )
+                }
+            } catch (_: Exception) {
+                // Keep empty chat UI if history fetch fails
+            }
+        }
+    }
+
     fun sendMessage(rawMessage: String) {
         val message = rawMessage.trim()
         if (message.isEmpty()) return

@@ -1,7 +1,10 @@
 from langchain_core.tools import tool
 
+from app.core.logging import get_logger
 from app.guardrails.policy_gate import check_cancellation
 from app.tools.backend_client import backend_request, get_tool_user
+
+logger = get_logger(__name__)
 
 
 @tool
@@ -31,6 +34,19 @@ async def cancel_order(order_id: str) -> dict:
         return order
 
     decision = check_cancellation(order.get("status", ""))
+    logger.info(
+        "policy_decision",
+        extra={
+            "extra_data": {
+                "tool": "cancel_order",
+                "order_id": order_id,
+                "order_status": order.get("status", ""),
+                "decision": decision.decision,
+                "policy_id": decision.policy_id,
+                "reason": decision.reason,
+            }
+        },
+    )
     if decision.decision != "AUTO_ALLOW":
         return {
             "cancelled": False,

@@ -1,7 +1,10 @@
 from langchain_core.tools import tool
 
+from app.core.logging import get_logger
 from app.guardrails.policy_gate import check_refund
 from app.tools.backend_client import backend_request
+
+logger = get_logger(__name__)
 
 
 @tool
@@ -29,6 +32,20 @@ async def request_refund(order_id: str, reason: str) -> dict:
         paid_amount=paid_amount,
         payment_status=payment_status,
         recent_claims_count=0,  # TODO: wire real 7-day claim count from DB
+    )
+    logger.info(
+        "policy_decision",
+        extra={
+            "extra_data": {
+                "tool": "request_refund",
+                "order_id": order_id,
+                "paid_amount": paid_amount,
+                "payment_status": payment_status,
+                "decision": decision.decision,
+                "policy_id": decision.policy_id,
+                "reason": decision.reason,
+            }
+        },
     )
     if decision.decision != "AUTO_ALLOW":
         return {
