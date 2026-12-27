@@ -1,17 +1,34 @@
 package com.example.foodapp_android.ui.screens.support
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,9 +44,16 @@ fun SupportChatScreen(
     var inputText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(uiState.messages.size) {
-        if (uiState.messages.isNotEmpty()) {
-            listState.animateScrollToItem(uiState.messages.lastIndex)
+    LaunchedEffect(
+        uiState.messages.size,
+        uiState.isLoading,
+        uiState.activitySteps.size,
+        uiState.traceSteps.size,
+        uiState.streamingReply.length
+    ) {
+        val totalItems = uiState.messages.size + if (uiState.isLoading) 1 else 0
+        if (totalItems > 0) {
+            listState.animateScrollToItem(totalItems - 1)
         }
     }
 
@@ -68,10 +92,6 @@ fun SupportChatScreen(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
-                    }
-
-                    if (uiState.isLoading) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
 
                     Row(
@@ -132,9 +152,10 @@ fun SupportChatScreen(
             }
 
             items(uiState.messages) { msg ->
-                Box(
+                var showTrace by remember { mutableStateOf(false) }
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = if (msg.isUser) Alignment.CenterEnd else Alignment.CenterStart
+                    horizontalAlignment = if (msg.isUser) Alignment.End else Alignment.Start
                 ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -158,6 +179,158 @@ fun SupportChatScreen(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                         )
                     }
+
+                    if (!msg.isUser && msg.traceSteps.isNotEmpty()) {
+                        Text(
+                            text = if (showTrace) {
+                                "Hide trace (${msg.traceSteps.size} steps)"
+                            } else {
+                                "View trace (${msg.traceSteps.size} steps)"
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(start = 8.dp, top = 4.dp)
+                                .clickable { showTrace = !showTrace }
+                        )
+                        AnimatedVisibility(visible = showTrace) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .widthIn(max = 310.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    msg.traceSteps.forEach { step ->
+                                        Text(
+                                            text = step,
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (uiState.isLoading) {
+                item(key = "ai_loader") {
+                    AiActivityBubble(
+                        currentStatus = uiState.loadingStatus,
+                        completedSteps = uiState.activitySteps,
+                        traceSteps = uiState.traceSteps,
+                        streamingReply = uiState.streamingReply
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiActivityBubble(
+    currentStatus: String,
+    completedSteps: List<String>,
+    traceSteps: List<String>,
+    streamingReply: String
+) {
+    val transition = rememberInfiniteTransition(label = "ai_dots")
+    val dotAlphas = listOf(0, 200, 400).map { delay ->
+        transition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 600, delayMillis = delay, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "dot_$delay"
+        )
+    }
+
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            tonalElevation = 1.dp,
+            modifier = Modifier.widthIn(max = 310.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        dotAlphas.forEach { alpha ->
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .alpha(alpha.value)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                        }
+                    }
+
+                    AnimatedContent(
+                        targetState = currentStatus,
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "ai_status"
+                    ) { status ->
+                        Text(
+                            text = status,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                val trail = if (traceSteps.isNotEmpty()) traceSteps.takeLast(6) else completedSteps
+                if (trail.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        trail.forEach { step ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = step,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (streamingReply.isNotEmpty()) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.14f)
+                    )
+                    Text(
+                        text = "$streamingReply▌",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

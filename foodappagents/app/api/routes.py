@@ -1,12 +1,14 @@
+import json
 import os
 import time
 import uuid
+from collections.abc import AsyncIterator
 from typing import Any, Literal
 
 from pathlib import Path
 from a2a.types import AgentCapabilities, AgentCard, AgentInterface, AgentSkill
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from google.protobuf.json_format import MessageToDict
 from langgraph.types import Command
 
@@ -57,6 +59,7 @@ def _build_run_config(
     settings = get_settings()
     return {
         "configurable": {"thread_id": thread_id},
+        "recursion_limit": 60,
         "run_name": run_name,
         "tags": [settings.environment, "foodapp-v2", run_name],
         "metadata": {
@@ -158,7 +161,12 @@ async def chat(
 ) -> ChatResponse:
     start = time.perf_counter()
     trace_id = x_request_id or str(uuid.uuid4())
-    thread_id = req.thread_id or f"{user.user_id}:{uuid.uuid4().hex[:8]}"
+    raw_thread_id = (req.thread_id or "").strip()
+    thread_id = (
+        raw_thread_id
+        if raw_thread_id and raw_thread_id.lower() != "null"
+        else f"{user.user_id}:{uuid.uuid4().hex[:8]}"
+    )
 
     # Bind request context for logs & tools (JWT never exposed to LLM!)
     set_request_context(trace_id=trace_id, user_id=user.user_id)
@@ -295,6 +303,386 @@ async def chat(
         thread_id=thread_id,
         status="completed",
         reply=reply,
+    )
+
+
+def _sse_event(payload: dict[str, Any]) -> str:
+    return f"data: {json.dumps(payload)}\n\n"
+
+
+_TOOL_STATUS_LABELS: dict[str, str] = {
+    "get_my_orders": "Fetching your orders...",
+    "get_order_details": "Checking order details...",
+    "get_delivery_tracking": "Tracking your delivery...",
+    "cancel_order": "Submitting cancellation request...",
+    "get_payment_status": "Checking payment status...",
+    "request_refund": "Submitting refund request...",
+    "search_policies": "Searching FoodApp policies...",
+    "ask_restaurant_agent": "Checking with restaurant kitchen...",
+}
+
+_SUBAGENT_LABELS: dict[str, str] = {
+    "order-specialist": "Order Specialist",
+    "payment-specialist": "Payment Specialist",
+    "policy-specialist": "Policy Specialist",
+}
+
+
+def _describe_tool_start(tool_name: str, tool_input: Any) -> str | None:
+    if tool_name == "task":
+        subagent = ""
+        if isinstance(tool_input, dict):
+            subagent = str(tool_input.get("subagent_type", "")).strip()
+        label = _SUBAGENT_LABELS.get(subagent, subagent or "specialist agent")
+        return f"Consulting {label}..."
+    return _TOOL_STATUS_LABELS.get(tool_name)
+
+
+def _extract_state_interrupts(state: Any) -> list[Any]:
+    interrupts: list[Any] = []
+    for task in getattr(state, "tasks", ()) or ():
+        for item in getattr(task, "interrupts", ()) or ():
+            interrupts.append(item)
+    return interrupts
+
+
+def _summarize_tool_input(tool_name: str, tool_input: Any) -> str:
+    if isinstance(tool_input, dict):
+        if tool_name == "task":
+            subagent = str(tool_input.get("subagent_type", "")).strip()
+            return f"delegate → {subagent or 'specialist'}"
+        parts = [f"{k}={str(v)[:32]}" for k, v in tool_input.items() if v is not None]
+        return ", ".join(parts)[:90]
+    return str(tool_input or "")[:90]
+
+
+def _summarize_tool_output(tool_name: str, raw_output: Any) -> str:
+    content = getattr(raw_output, "content", raw_output)
+    if isinstance(content, str):
+        stripped = content.strip()
+        try:
+            content = json.loads(stripped)
+        except Exception:
+            return stripped.replace("\n", " ")[:90] or "done"
+
+    if isinstance(content, dict):
+        if content.get("error"):
+            status_code = content.get("status_code", "")
+            return f"error {status_code}: {str(content.get('detail') or content.get('error'))[:60]}".strip()
+        if "decision" in content:
+            return f"policy={content.get('decision')} ({str(content.get('reason', ''))[:50]})"
+        if "status" in content and "order_id" in content:
+            return f"{content.get('order_id')} status={content.get('status')}"
+        if "orders" in content and isinstance(content["orders"], list):
+            return f"{len(content['orders'])} orders found"
+        if "results" in content and isinstance(content["results"], list):
+            return f"{len(content['results'])} policy matches"
+        if "cancelled" in content:
+            return "cancelled=true" if content["cancelled"] else f"cancelled=false ({content.get('reason', '')[:45]})"
+        if "refunded" in content:
+            return "refunded=true" if content["refunded"] else f"refunded=false ({content.get('reason', '')[:45]})"
+        return ", ".join(f"{k}={str(v)[:20]}" for k, v in list(content.items())[:3])[:90]
+
+    if isinstance(content, list):
+        return f"{len(content)} items returned"
+    return str(content)[:90]
+
+
+def _sanitize_thread_id(raw: str | None, user_id: str) -> str:
+    cleaned = (raw or "").strip()
+    if cleaned and cleaned.lower() != "null":
+        return cleaned
+    return f"{user_id}:{uuid.uuid4().hex[:8]}"
+
+
+@router.post("/agent/chat/stream")
+async def chat_stream(
+    req: ChatRequest,
+    request: Request,
+    user: AuthUser = Depends(get_current_user),
+    x_request_id: str | None = Header(None),
+) -> StreamingResponse:
+    """SSE streaming endpoint emitting live AI step updates before the final reply."""
+    start = time.perf_counter()
+    trace_id = x_request_id or str(uuid.uuid4())
+    thread_id = _sanitize_thread_id(req.thread_id, user.user_id)
+    agent = request.app.state.agent
+
+    async def event_generator() -> AsyncIterator[str]:
+        set_request_context(trace_id=trace_id, user_id=user.user_id)
+        set_tool_user(user)
+        last_status = ""
+
+        def emit_status(stage: str, text: str) -> str | None:
+            nonlocal last_status
+            if not text or text == last_status:
+                return None
+            last_status = text
+            return _sse_event({"type": "status", "stage": stage, "text": text})
+
+        logger.info(
+            "chat_stream_started",
+            extra={"extra_data": {"thread_id": thread_id, "message_len": len(req.message)}},
+        )
+        append_chat_message(user.user_id, thread_id, req.message, is_user=True)
+
+        # Stage 1: Fast regex guardrail
+        if ev := emit_status("guardrails", "Checking request safety..."):
+            yield ev
+        guard = check_input(req.message)
+        if not guard.allowed:
+            latency_ms = int((time.perf_counter() - start) * 1000)
+            reply = guard.blocked_reason or "Request blocked by policy."
+            append_chat_message(user.user_id, thread_id, reply, is_user=False, status="blocked")
+            logger.warning(
+                "input_guard_blocked",
+                extra={"extra_data": {"thread_id": thread_id, "latency_ms": latency_ms}},
+            )
+            yield _sse_event(
+                {
+                    "type": "done",
+                    "trace_id": trace_id,
+                    "thread_id": thread_id,
+                    "status": "blocked",
+                    "reply": reply,
+                    "pending_actions": [],
+                }
+            )
+            return
+
+        # Stage 2: Fast LLM classifier with recent Redis context
+        if ev := emit_status("triage", "Understanding your request..."):
+            yield ev
+        recent_msgs = get_chat_history(user.user_id)["messages"][-4:]
+        context_text = "\n".join(
+            f"{'Customer' if m.get('is_user') else 'Agent'}: {str(m.get('text', ''))[:200]}"
+            for m in recent_msgs
+        )
+        triage = await classify_message(context_text or guard.text)
+        if not triage.is_safe or triage.intent == "UNSAFE":
+            latency_ms = int((time.perf_counter() - start) * 1000)
+            reply = (
+                "I can't override FoodApp policies or process unauthorized requests. "
+                "How can I help with your order, payment, or delivery?"
+            )
+            append_chat_message(user.user_id, thread_id, reply, is_user=False, status="blocked")
+            logger.warning(
+                "classifier_blocked",
+                extra={"extra_data": {"thread_id": thread_id, "reason": triage.reason, "latency_ms": latency_ms}},
+            )
+            yield _sse_event(
+                {
+                    "type": "done",
+                    "trace_id": trace_id,
+                    "thread_id": thread_id,
+                    "status": "blocked",
+                    "reply": reply,
+                    "pending_actions": [],
+                }
+            )
+            return
+
+        if triage.intent == "OUT_OF_SCOPE":
+            latency_ms = int((time.perf_counter() - start) * 1000)
+            reply = (
+                "I'm FoodApp's support assistant, so I can only help with "
+                "orders, deliveries, payments, refunds, and FoodApp policies."
+            )
+            append_chat_message(user.user_id, thread_id, reply, is_user=False, status="completed")
+            logger.info(
+                "classifier_out_of_scope",
+                extra={"extra_data": {"thread_id": thread_id, "latency_ms": latency_ms}},
+            )
+            yield _sse_event(
+                {
+                    "type": "done",
+                    "trace_id": trace_id,
+                    "thread_id": thread_id,
+                    "status": "completed",
+                    "reply": reply,
+                    "pending_actions": [],
+                }
+            )
+            return
+
+        # Stage 3: Stream live tool/subagent progress from DeepAgents
+        if ev := emit_status("planning", "Planning the best steps..."):
+            yield ev
+
+        config = _build_run_config(
+            thread_id=thread_id,
+            trace_id=trace_id,
+            user_id=user.user_id,
+            run_name="agent_chat_stream",
+        )
+
+        try:
+            active_tool_depth = 0
+            streamed_tokens: list[str] = []
+            model_step = 0
+
+            async for event in agent.astream_events(
+                {"messages": [{"role": "user", "content": guard.text}]},
+                config=config,
+                version="v2",
+            ):
+                kind = event.get("event")
+                name = str(event.get("name", ""))
+                data = event.get("data", {}) or {}
+
+                if kind == "on_chat_model_start":
+                    model_step += 1
+                    role = "supervisor" if active_tool_depth == 0 else "subagent"
+                    logger.info(
+                        "agent_trace_step",
+                        extra={
+                            "extra_data": {
+                                "step": "model_start",
+                                "seq": model_step,
+                                "role": role,
+                                "tool_depth": active_tool_depth,
+                            }
+                        },
+                    )
+                    if active_tool_depth == 0 and model_step > 1:
+                        if ev := emit_status("synthesizing", "Writing your answer..."):
+                            yield ev
+
+                elif kind == "on_tool_start":
+                    active_tool_depth += 1
+                    tool_input = data.get("input")
+                    summary = _summarize_tool_input(name, tool_input)
+                    logger.info(
+                        "agent_trace_step",
+                        extra={
+                            "extra_data": {
+                                "step": "tool_call",
+                                "tool": name,
+                                "input_summary": summary,
+                            }
+                        },
+                    )
+                    label = _describe_tool_start(name, tool_input)
+                    if label and (ev := emit_status(name, label)):
+                        yield ev
+                    yield _sse_event(
+                        {
+                            "type": "trace",
+                            "step": "tool_call",
+                            "name": name,
+                            "text": f"→ {name}({summary})" if summary else f"→ {name}()",
+                        }
+                    )
+
+                elif kind == "on_tool_end":
+                    active_tool_depth = max(0, active_tool_depth - 1)
+                    summary = _summarize_tool_output(name, data.get("output"))
+                    logger.info(
+                        "agent_trace_step",
+                        extra={
+                            "extra_data": {
+                                "step": "tool_result",
+                                "tool": name,
+                                "result_summary": summary,
+                            }
+                        },
+                    )
+                    yield _sse_event(
+                        {
+                            "type": "trace",
+                            "step": "tool_result",
+                            "name": name,
+                            "text": f"← {name}: {summary}",
+                        }
+                    )
+                    if name in _TOOL_STATUS_LABELS:
+                        if ev := emit_status("synthesizing", "Reviewing results..."):
+                            yield ev
+
+                elif kind == "on_chat_model_stream" and active_tool_depth == 0:
+                    chunk = data.get("chunk")
+                    if chunk is None or getattr(chunk, "tool_call_chunks", None):
+                        continue
+                    content = getattr(chunk, "content", "")
+                    if isinstance(content, str) and content:
+                        streamed_tokens.append(content)
+                        yield _sse_event({"type": "token", "text": content})
+
+            state = await agent.aget_state(config)
+        except Exception:
+            logger.exception("agent_stream_failed")
+            yield _sse_event(
+                {
+                    "type": "error",
+                    "text": "AI service temporarily unavailable. Please try again.",
+                }
+            )
+            return
+
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        interrupts = _extract_state_interrupts(state)
+        if interrupts:
+            pending_actions = _format_interrupts(interrupts)
+            _pending_user_contexts[thread_id] = user
+            approval_id = get_approval_store().create(
+                thread_id=thread_id,
+                user_id=user.user_id,
+                pending_actions=pending_actions,
+            )
+            reply = (
+                f"Your request ({approval_id}) requires human support approval before it runs. "
+                "Our team will review it shortly."
+            )
+            append_chat_message(user.user_id, thread_id, reply, is_user=False, status="awaiting_approval")
+            logger.info(
+                "agent_paused_for_hitl",
+                extra={
+                    "extra_data": {
+                        "thread_id": thread_id,
+                        "approval_id": approval_id,
+                        "latency_ms": latency_ms,
+                        "pending_count": len(interrupts),
+                    }
+                },
+            )
+            yield _sse_event(
+                {
+                    "type": "done",
+                    "trace_id": trace_id,
+                    "thread_id": thread_id,
+                    "status": "awaiting_approval",
+                    "reply": reply,
+                    "pending_actions": pending_actions,
+                }
+            )
+            return
+
+        values = getattr(state, "values", {}) or {}
+        reply = _extract_reply(values)
+        append_chat_message(user.user_id, thread_id, reply, is_user=False, status="completed")
+        logger.info(
+            "chat_stream_completed",
+            extra={"extra_data": {"thread_id": thread_id, "latency_ms": latency_ms}},
+        )
+        yield _sse_event(
+            {
+                "type": "done",
+                "trace_id": trace_id,
+                "thread_id": thread_id,
+                "status": "completed",
+                "reply": reply,
+                "pending_actions": [],
+            }
+        )
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )
 
 

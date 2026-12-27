@@ -15,18 +15,24 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 data class SupportMessage(
     val text: String,
     val isUser: Boolean,
-    val status: String = "completed"
+    val status: String = "completed",
+    val traceSteps: List<String> = emptyList()
 )
 
 data class SupportChatUiState(
     val messages: List<SupportMessage> = emptyList(),
     val threadId: String? = null,
     val isLoading: Boolean = false,
+    val loadingStatus: String = "Starting...",
+    val activitySteps: List<String> = emptyList(),
+    val traceSteps: List<String> = emptyList(),
+    val streamingReply: String = "",
     val awaitingApproval: Boolean = false
 )
 
@@ -38,7 +44,11 @@ class SupportChatViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(SupportChatUiState())
     val uiState: StateFlow<SupportChatUiState> = _uiState
 
-    private val httpClient = OkHttpClient()
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .build()
 
     init {
         loadHistory()
@@ -62,7 +72,11 @@ class SupportChatViewModel @Inject constructor(
 
                 if (ok && body.isNotBlank()) {
                     val json = JSONObject(body)
-                    val savedThreadId = json.optString("thread_id", "")
+                    val savedThreadId = if (json.isNull("thread_id")) {
+                        ""
+                    } else {
+                        json.optString("thread_id", "")
+                    }
                     val arr = json.optJSONArray("messages")
                     val loaded = mutableListOf<SupportMessage>()
                     if (arr != null) {
@@ -79,7 +93,7 @@ class SupportChatViewModel @Inject constructor(
                     }
                     _uiState.value = _uiState.value.copy(
                         messages = loaded,
-                        threadId = savedThreadId.ifBlank { null }
+                        threadId = savedThreadId.takeIf { it.isNotBlank() && it != "null" }
                     )
                 }
             } catch (_: Exception) {
@@ -106,7 +120,11 @@ class SupportChatViewModel @Inject constructor(
 
         _uiState.value = _uiState.value.copy(
             messages = _uiState.value.messages + SupportMessage(message, isUser = true),
-            isLoading = true
+            isLoading = true,
+            loadingStatus = "Starting...",
+            activitySteps = emptyList(),
+            traceSteps = emptyList(),
+            streamingReply = ""
         )
 
         viewModelScope.launch {
@@ -116,36 +134,144 @@ class SupportChatViewModel @Inject constructor(
                     _uiState.value.threadId?.let { put("thread_id", it) }
                 }
                 val request = Request.Builder()
-                    .url("${Constants.AGENT_URL}agent/chat")
+                    .url("${Constants.AGENT_URL}agent/chat/stream")
                     .addHeader("Authorization", "Bearer $token")
+                    .addHeader("Accept", "text/event-stream")
                     .post(payload.toString().toRequestBody("application/json".toMediaType()))
                     .build()
 
-                val (ok, body) = withContext(Dispatchers.IO) {
+                var receivedTerminalEvent = false
+
+                withContext(Dispatchers.IO) {
                     httpClient.newCall(request).execute().use { resp ->
-                        Pair(resp.isSuccessful, resp.body?.string().orEmpty())
+                        if (!resp.isSuccessful) {
+                            val errBody = resp.body?.string().orEmpty()
+                            _uiState.value = _uiState.value.copy(
+                                messages = _uiState.value.messages + SupportMessage(
+                                    text = "Agent error: ${errBody.take(160)}",
+                                    isUser = false,
+                                    status = "error"
+                                ),
+                                isLoading = false,
+                                activitySteps = emptyList()
+                            )
+                            receivedTerminalEvent = true
+                            return@use
+                        }
+
+                        val source = resp.body?.source() ?: return@use
+                        while (!source.exhausted()) {
+                            val line = source.readUtf8Line() ?: break
+                            if (!line.startsWith("data:")) continue
+                            val rawJson = line.removePrefix("data:").trim()
+                            if (rawJson.isEmpty()) continue
+
+                            val json = JSONObject(rawJson)
+                            when (json.optString("type")) {
+                                "status" -> {
+                                    val text = json.optString("text", "").trim()
+                                    if (text.isNotEmpty()) {
+                                        val current = _uiState.value
+                                        val prev = current.loadingStatus
+                                        val updatedSteps = if (
+                                            prev.isNotBlank() &&
+                                            prev != "Starting..." &&
+                                            prev != text &&
+                                            !current.activitySteps.contains(prev)
+                                        ) {
+                                            current.activitySteps + prev
+                                        } else {
+                                            current.activitySteps
+                                        }
+                                        _uiState.value = current.copy(
+                                            loadingStatus = text,
+                                            activitySteps = updatedSteps.takeLast(5)
+                                        )
+                                    }
+                                }
+
+                                "trace" -> {
+                                    val text = json.optString("text", "").trim()
+                                    if (text.isNotEmpty()) {
+                                        val current = _uiState.value
+                                        _uiState.value = current.copy(
+                                            traceSteps = (current.traceSteps + text).takeLast(16)
+                                        )
+                                    }
+                                }
+
+                                "token" -> {
+                                    val tokenText = json.optString("text", "")
+                                    if (tokenText.isNotEmpty()) {
+                                        val current = _uiState.value
+                                        _uiState.value = current.copy(
+                                            streamingReply = current.streamingReply + tokenText,
+                                            loadingStatus = "Writing your answer..."
+                                        )
+                                    }
+                                }
+
+                                "done" -> {
+                                    val reply = json.optString("reply", "Done.")
+                                    val status = json.optString("status", "completed")
+                                    val threadId = if (json.isNull("thread_id")) {
+                                        ""
+                                    } else {
+                                        json.optString("thread_id", "")
+                                    }
+                                    val current = _uiState.value
+                                    _uiState.value = current.copy(
+                                        threadId = threadId.takeIf { it.isNotBlank() && it != "null" }
+                                            ?: current.threadId,
+                                        awaitingApproval = status == "awaiting_approval",
+                                        messages = current.messages + SupportMessage(
+                                            text = reply,
+                                            isUser = false,
+                                            status = status,
+                                            traceSteps = current.traceSteps
+                                        ),
+                                        isLoading = false,
+                                        activitySteps = emptyList(),
+                                        traceSteps = emptyList(),
+                                        streamingReply = ""
+                                    )
+                                    receivedTerminalEvent = true
+                                }
+
+                                "error" -> {
+                                    val errText = json.optString(
+                                        "text",
+                                        "AI service temporarily unavailable."
+                                    )
+                                    val current = _uiState.value
+                                    _uiState.value = current.copy(
+                                        messages = current.messages + SupportMessage(
+                                            text = errText,
+                                            isUser = false,
+                                            status = "error",
+                                            traceSteps = current.traceSteps
+                                        ),
+                                        isLoading = false,
+                                        activitySteps = emptyList(),
+                                        traceSteps = emptyList(),
+                                        streamingReply = ""
+                                    )
+                                    receivedTerminalEvent = true
+                                }
+                            }
+                        }
                     }
                 }
 
-                if (ok) {
-                    val json = JSONObject(body)
-                    val reply = json.optString("reply", "Done.")
-                    val status = json.optString("status", "completed")
-                    val threadId = json.optString("thread_id", "")
-                    _uiState.value = _uiState.value.copy(
-                        threadId = threadId.ifBlank { _uiState.value.threadId },
-                        awaitingApproval = status == "awaiting_approval",
-                        messages = _uiState.value.messages + SupportMessage(reply, isUser = false, status = status),
-                        isLoading = false
-                    )
-                } else {
+                if (!receivedTerminalEvent && _uiState.value.isLoading) {
                     _uiState.value = _uiState.value.copy(
                         messages = _uiState.value.messages + SupportMessage(
-                            text = "Agent error: ${body.take(160)}",
+                            text = "Connection closed before the AI finished replying. Please try again.",
                             isUser = false,
                             status = "error"
                         ),
-                        isLoading = false
+                        isLoading = false,
+                        activitySteps = emptyList()
                     )
                 }
             } catch (e: Exception) {
@@ -155,7 +281,8 @@ class SupportChatViewModel @Inject constructor(
                         isUser = false,
                         status = "error"
                     ),
-                    isLoading = false
+                    isLoading = false,
+                    activitySteps = emptyList()
                 )
             }
         }

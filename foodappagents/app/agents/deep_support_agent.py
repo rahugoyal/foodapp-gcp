@@ -1,4 +1,5 @@
 from deepagents import create_deep_agent
+from langchain.agents.middleware import ModelRetryMiddleware
 
 from app.agents.prompts import SUPPORT_SYSTEM_PROMPT
 from app.gateway.factory import get_chat_model
@@ -19,6 +20,7 @@ def get_deep_support_agent(checkpointer):
     """
     supervisor_model = get_chat_model(tier="default", temperature=0.2)
     fast_model = get_chat_model(tier="fast", temperature=0.0)
+    subagent_retry = [ModelRetryMiddleware(max_retries=2, backoff_factor=1.5, initial_delay=0.5)]
 
     subagents = [
         {
@@ -32,8 +34,9 @@ def get_deep_support_agent(checkpointer):
                 "ROLE: Order & Delivery Specialist. Always call tools for live data. "
                 "Use ask_restaurant_agent for kitchen stock or prep delay questions."
             ),
-            "model": supervisor_model,
+            "model": fast_model,
             "tools": ORDER_TOOLS + A2A_TOOLS,
+            "middleware": subagent_retry,
         },
         {
             "name": "payment-specialist",
@@ -45,8 +48,9 @@ def get_deep_support_agent(checkpointer):
                 f"{SUPPORT_SYSTEM_PROMPT}\n\n"
                 "ROLE: Payment & Refund Specialist. Always verify payment status via tool before replying."
             ),
-            "model": supervisor_model,
+            "model": fast_model,
             "tools": PAYMENT_TOOLS,
+            "middleware": subagent_retry,
         },
         {
             "name": "policy-specialist",
@@ -60,6 +64,7 @@ def get_deep_support_agent(checkpointer):
             ),
             "model": fast_model,
             "tools": POLICY_TOOLS,
+            "middleware": subagent_retry,
         },
     ]
 
@@ -74,12 +79,9 @@ def get_deep_support_agent(checkpointer):
             "Combine their findings into ONE concise 2–4 sentence answer."
         ),
         subagents=subagents,
-        # Keep PII, retry, loop limits & summarization active; HITL handled via interrupt_on below
+        # Keep PII, retry, loop limits & summarization active;
+        # HITL runs INSIDE cancel_order/request_refund AFTER policy_gate checks!
         middleware=build_agent_middleware(enable_hitl=False),
-        interrupt_on={
-            "cancel_order": True,
-            "request_refund": True,
-        },
         checkpointer=checkpointer,
         name="foodapp_deep_supervisor",
     )
