@@ -2,16 +2,16 @@
 package com.example.foodapp_android.utils
 
 object Constants {
-    // Local dev on a real Android device (same Wi-Fi as your Mac)
-    // If your Mac IP changes, run: ipconfig getifaddr en0
+    // Fixed localhost URLs via `adb reverse` (USB) — never breaks when Wi-Fi IP changes!
+    // Automatically forwarded by ./start_all.sh
     const val BASE_URL =
-        "http://192.168.1.2:8080/"
+        "http://127.0.0.1:8081/"
 
     const val WS_URL =
-        "ws://192.168.1.2:8007/ws/"
+        "ws://127.0.0.1:8007/ws/"
 
     const val AGENT_URL =
-        "http://192.168.1.2:8009/"
+        "http://127.0.0.1:8009/"
 
     const val ACCESS_TOKEN_KEY = "access_token"
     const val REFRESH_TOKEN_KEY = "refresh_token"

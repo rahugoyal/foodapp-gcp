@@ -57,7 +57,7 @@ class Settings(BaseModel):
     # Backend Gateway (Nginx)
     backend_gateway_url: str = Field(
         default_factory=lambda: os.getenv(
-            "BACKEND_GATEWAY_URL", "http://localhost:8080"
+            "BACKEND_GATEWAY_URL", "http://localhost:8081"
         ).rstrip("/")
     )
     backend_timeout_seconds: float = Field(
