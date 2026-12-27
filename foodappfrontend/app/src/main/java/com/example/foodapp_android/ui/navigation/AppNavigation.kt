@@ -16,6 +16,7 @@ import com.example.foodapp_android.ui.screens.order.OrderScreen
 import com.example.foodapp_android.ui.screens.order.OrderTrackingScreen
 import com.example.foodapp_android.ui.screens.payment.PaymentScreen
 import com.example.foodapp_android.ui.screens.profile.ProfileScreen
+import com.example.foodapp_android.ui.screens.support.SupportChatScreen
 
 object Routes {
     const val LOGIN = "login"
@@ -29,6 +30,7 @@ object Routes {
 
     const val DELIVERY_DASHBOARD = "delivery_dashboard"
     const val DELIVERY_ORDER     = "delivery_order"
+    const val SUPPORT            = "support"
 
     fun orderTracking(orderId: String) = "order_tracking/$orderId"
     fun payment(orderId: String, totalAmount: Double) = "payment/$orderId/$totalAmount"
@@ -129,6 +131,9 @@ fun AppNavigation(
                 orderId = orderId,
                 onNavigateBack = {
                     navController.popBackStack()
+                },
+                onOpenSupport = {
+                    navController.navigate(Routes.SUPPORT)
                 }
             )
         }
@@ -147,8 +152,17 @@ fun AppNavigation(
                     navController.navigate(Routes.ORDER)
                 },
                 onNavigateToDelivery = {
-                    navController.navigate(Routes.DELIVERY_DASHBOARD)  // ← ADD
+                    navController.navigate(Routes.DELIVERY_DASHBOARD)
+                },
+                onNavigateToSupport = {
+                    navController.navigate(Routes.SUPPORT)
                 }
+            )
+        }
+
+        composable(Routes.SUPPORT) {
+            SupportChatScreen(
+                onNavigateBack = { navController.popBackStack() }
             )
         }
 
@@ -156,7 +170,8 @@ fun AppNavigation(
             val orderId = backStackEntry.arguments?.getString("orderId") ?: ""
             OrderTrackingScreen(
                 orderId = orderId,
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popBackStack() },
+                onOpenSupport = { navController.navigate(Routes.SUPPORT) }
             )
         }
 

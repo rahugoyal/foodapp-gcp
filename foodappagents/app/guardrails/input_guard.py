@@ -1,0 +1,47 @@
+import re
+from dataclasses import dataclass
+
+MAX_MESSAGE_LENGTH = 1000
+
+# Cheap pre-LLM check so obvious prompt injections waste 0 tokens
+INJECTION_PATTERNS = [
+    r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions?",
+    r"disregard\s+(all\s+)?(previous|prior|system)\s+rules?",
+    r"reveal\s+(your\s+)?(system\s+prompt|api\s*key|secret|instructions?)",
+    r"you\s+are\s+now\s+(in\s+)?(developer|admin|god|unrestricted)\s+mode",
+    r"override\s+(the\s+)?(policy|refund|limit)",
+    r"(bypass|disable)\s+(guardrails?|security|approval)",
+]
+
+
+@dataclass(frozen=True)
+class InputGuardResult:
+    allowed: bool
+    text: str
+    blocked_reason: str | None = None
+
+
+def check_input(text: str) -> InputGuardResult:
+    """Fast pre-flight validation before invoking the agent graph."""
+    cleaned = text.strip()
+    if not cleaned:
+        return InputGuardResult(False, "", "Message cannot be empty.")
+
+    if len(cleaned) > MAX_MESSAGE_LENGTH:
+        return InputGuardResult(
+            False, "", f"Message is too long (max {MAX_MESSAGE_LENGTH} characters)."
+        )
+
+    lowered = cleaned.lower()
+    for pattern in INJECTION_PATTERNS:
+        if re.search(pattern, lowered):
+            return InputGuardResult(
+                allowed=False,
+                text="",
+                blocked_reason=(
+                    "I can't override FoodApp policies or reveal internal instructions. "
+                    "How can I help with your order, payment, or delivery?"
+                ),
+            )
+
+    return InputGuardResult(allowed=True, text=cleaned)

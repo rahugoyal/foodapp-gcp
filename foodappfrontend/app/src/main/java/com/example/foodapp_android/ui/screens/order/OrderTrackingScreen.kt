@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -84,6 +85,7 @@ fun TrackingStep(
 fun OrderTrackingScreen(
     orderId        : String,
     onNavigateBack : () -> Unit,
+    onOpenSupport  : () -> Unit = {},
     viewModel      : OrderViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.trackingUiState.collectAsState()
@@ -117,6 +119,13 @@ fun OrderTrackingScreen(
                             )
                     )
                 }
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onOpenSupport,
+                icon = { Icon(Icons.Filled.Chat, contentDescription = "Support Chat") },
+                text = { Text("Support") }
             )
         }
     ) { paddingValues ->
