@@ -29,9 +29,9 @@ class Settings(BaseModel):
     jwt_algorithm: str = "HS256"
 
     # LLM Gateway
-    llm_provider: Literal["groq", "gemini", "mock"] = Field(
+    llm_provider: Literal["groq", "litellm", "gemini", "mock"] = Field(
         default_factory=lambda: cast(
-            Literal["groq", "gemini", "mock"],
+            Literal["groq", "litellm", "gemini", "mock"],
             os.getenv("LLM_PROVIDER", "groq").lower(),
         )
     )
@@ -43,6 +43,18 @@ class Settings(BaseModel):
     )
     groq_fast_model: str = Field(
         default_factory=lambda: os.getenv("GROQ_FAST_MODEL", "openai/gpt-oss-20b")
+    )
+    litellm_model: str = Field(
+        default_factory=lambda: os.getenv("LITELLM_MODEL", "groq/openai/gpt-oss-120b")
+    )
+    litellm_fast_model: str = Field(
+        default_factory=lambda: os.getenv("LITELLM_FAST_MODEL", "groq/qwen/qwen3.8-27b")
+    )
+    litellm_fallback_models: str = Field(
+        default_factory=lambda: os.getenv(
+            "LITELLM_FALLBACK_MODELS",
+            "groq/openai/gpt-oss-120b,groq/openai/gpt-oss-20b",
+        )
     )
     llm_timeout_seconds: float = Field(
         default_factory=lambda: float(os.getenv("LLM_TIMEOUT_SECONDS", "20")),
