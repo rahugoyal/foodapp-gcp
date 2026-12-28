@@ -17,7 +17,7 @@ from mcp.server.fastmcp import FastMCP
 
 BACKEND_GATEWAY_URL = os.getenv("BACKEND_GATEWAY_URL", "http://localhost:8081").rstrip("/")
 MCP_HOST = os.getenv("MENU_MCP_HOST", "0.0.0.0")
-MCP_PORT = int(os.getenv("MENU_MCP_PORT", "8011"))
+MCP_PORT = int(os.getenv("PORT", os.getenv("MENU_MCP_PORT", "8011")))
 
 mcp = FastMCP(
     name="foodapp-menu",

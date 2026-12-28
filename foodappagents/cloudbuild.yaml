@@ -1,0 +1,38 @@
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'build-mcp'
+    args:
+      - 'build'
+      - '-f'
+      - 'Dockerfile.mcp'
+      - '-t'
+      - 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/menu-mcp:latest'
+      - '.'
+    waitFor: ['-']
+
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'build-a2a'
+    args:
+      - 'build'
+      - '-f'
+      - 'Dockerfile.a2a'
+      - '-t'
+      - 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/restaurant-a2a:latest'
+      - '.'
+    waitFor: ['-']
+
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'build-agent'
+    args:
+      - 'build'
+      - '-f'
+      - 'Dockerfile'
+      - '-t'
+      - 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/support-agent:latest'
+      - '.'
+    waitFor: ['-']
+
+images:
+  - 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/menu-mcp:latest'
+  - 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/restaurant-a2a:latest'
+  - 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/support-agent:latest'

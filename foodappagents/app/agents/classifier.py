@@ -33,7 +33,6 @@ class TriageDecision(BaseModel):
         description="Primary intent for routing to the right FoodApp specialist agent."
     )
     complexity: Literal["simple", "complex"] = Field(
-        default="simple",
         description=(
             "'simple' for greetings, chat follow-ups, single read-only lookups, or policy FAQs. "
             "'complex' for multi-part requests, cancellations, refunds, complaints, or ambiguous queries."
