@@ -95,14 +95,24 @@ async def request_refund(order_id: str, reason: str) -> dict:
             }
         approved_by_human = True
 
-    # 3. AUTO_ALLOW or admin-approved -> execute the refund
-    result = await backend_request("POST", f"/api/payments/refund/{payment_id}")
+    # 3. AUTO_ALLOW or admin-approved -> execute idempotently (never refund twice on retry)
+    idem_key = f"refund:{payment_id}"
+    cached = store.get_idempotent_result(idem_key)
+    if cached is not None:
+        logger.info("idempotency_hit", extra={"extra_data": {"key": idem_key}})
+        return cached
+
+    result = await backend_request(
+        "POST",
+        f"/api/payments/refund/{payment_id}",
+        idempotency_key=idem_key,
+    )
     if result.get("error"):
         return result
 
     store.record_refund_claim(user.user_id, clean_id, payment_id, paid_amount)
 
-    return {
+    response = {
         "refunded": True,
         "order_id": clean_id,
         "payment_id": payment_id,
@@ -116,6 +126,8 @@ async def request_refund(order_id: str, reason: str) -> dict:
             else "Refund initiated. Original source typically reflects within 3–5 business days."
         ),
     }
+    store.save_idempotent_result(idem_key, "request_refund", response)
+    return response
 
 
 PAYMENT_TOOLS = [get_payment_status, request_refund]

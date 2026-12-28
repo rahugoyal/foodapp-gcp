@@ -44,6 +44,16 @@ class ApprovalStore:
             )
             """
         )
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS idempotency_keys (
+                idem_key TEXT PRIMARY KEY,
+                action TEXT NOT NULL,
+                result_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
         self._conn.commit()
 
     def create(
@@ -146,6 +156,30 @@ class ApprovalStore:
             (user_id, cutoff),
         ).fetchone()[0]
         return int(executed) + int(pending)
+
+    def get_idempotent_result(self, idem_key: str) -> dict[str, Any] | None:
+        """Return a previously stored mutation result for this idempotency key, if any."""
+        row = self._conn.execute(
+            "SELECT result_json FROM idempotency_keys WHERE idem_key = ?",
+            (idem_key,),
+        ).fetchone()
+        return json.loads(row["result_json"]) if row else None
+
+    def save_idempotent_result(self, idem_key: str, action: str, result: dict[str, Any]) -> None:
+        """Persist a completed write-mutation result so retries never execute it twice."""
+        self._conn.execute(
+            """
+            INSERT OR REPLACE INTO idempotency_keys (idem_key, action, result_json, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                idem_key,
+                action,
+                json.dumps(result),
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+        self._conn.commit()
 
 
 @lru_cache(maxsize=1)

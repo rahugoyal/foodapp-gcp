@@ -1,6 +1,7 @@
 from langchain_core.tools import tool
 from langgraph.types import interrupt
 
+from app.approvals.store import get_approval_store
 from app.core.logging import get_logger
 from app.guardrails.policy_gate import check_cancellation
 from app.tools.backend_client import backend_request, get_tool_user
@@ -101,16 +102,24 @@ async def cancel_order(order_id: str) -> dict:
             }
         approved_by_human = True
 
-    # 3. AUTO_ALLOW or admin-approved -> execute the cancellation
+    # 3. AUTO_ALLOW or admin-approved -> execute idempotently (never cancel twice on retry)
+    idem_key = f"cancel:{clean_id}"
+    store = get_approval_store()
+    cached = store.get_idempotent_result(idem_key)
+    if cached is not None:
+        logger.info("idempotency_hit", extra={"extra_data": {"key": idem_key}})
+        return cached
+
     updated = await backend_request(
         "PUT",
         "/api/orders/status",
         json_body={"order_id": clean_id, "status": "CANCELLED"},
+        idempotency_key=idem_key,
     )
     if updated.get("error"):
         return updated
 
-    return {
+    response = {
         "cancelled": True,
         "order_id": clean_id,
         "approved_by_admin": approved_by_human,
@@ -121,6 +130,8 @@ async def cancel_order(order_id: str) -> dict:
             else decision.reason
         ),
     }
+    store.save_idempotent_result(idem_key, "cancel_order", response)
+    return response
 
 
 ORDER_TOOLS = [get_my_orders, get_order_details, get_delivery_tracking, cancel_order]

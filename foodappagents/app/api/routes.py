@@ -34,8 +34,18 @@ def _extract_reply(result: dict[str, Any]) -> str:
     messages = result.get("messages", [])
     if not messages:
         return "I couldn't generate a response. Please try again."
-    last_content = getattr(messages[-1], "content", "")
-    return str(last_content).strip() or "Done."
+    last_content = str(getattr(messages[-1], "content", "")).strip()
+    if not last_content:
+        return "Done."
+    # Never expose raw provider errors, org IDs, or billing URLs to customers
+    low = last_content.lower()
+    if "model call failed after" in low or "ratelimiterror" in low or "console.groq.com" in low:
+        logger.warning("masked_raw_llm_error_reply", extra={"extra_data": {"raw": last_content[:300]}})
+        return (
+            "Our AI assistant is briefly busy right now. "
+            "Please try again in a few seconds, or check the Orders screen for live status."
+        )
+    return last_content
 
 
 def _format_interrupts(interrupts: list[Any]) -> list[dict[str, Any]]:

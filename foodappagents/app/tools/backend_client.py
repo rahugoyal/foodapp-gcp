@@ -30,6 +30,7 @@ async def backend_request(
     method: str,
     path: str,
     json_body: dict[str, Any] | None = None,
+    idempotency_key: str | None = None,
 ) -> dict[str, Any]:
     """Send an authenticated request to nginx-gateway with trace propagation."""
     settings = get_settings()
@@ -38,6 +39,8 @@ async def backend_request(
         "Authorization": f"Bearer {user.token}",
         "X-Request-ID": get_trace_id(),
     }
+    if idempotency_key:
+        headers["X-Idempotency-Key"] = idempotency_key
     url = f"{settings.backend_gateway_url}{path}"
 
     try:
