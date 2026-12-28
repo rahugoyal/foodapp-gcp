@@ -94,6 +94,9 @@ def get_deep_support_agent(checkpointer, menu_tools: list | None = None):
             "For multi-part questions, decompose the request and delegate each part "
             "to the right subagent using the `task` tool: "
             "`order-specialist`, `payment-specialist`, `policy-specialist`, or `menu-cart-specialist`. "
+            "When sub-tasks are genuinely independent reads (e.g., checking order status AND refund policy), "
+            "call multiple `task` tools in parallel in a single turn. "
+            "Keep dependent steps sequential (e.g., search_dishes before add_to_cart, or check order before cancelling). "
             "Combine their findings into ONE concise 2–4 sentence answer."
         ),
         subagents=subagents,

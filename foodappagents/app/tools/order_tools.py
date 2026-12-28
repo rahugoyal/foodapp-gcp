@@ -31,9 +31,36 @@ def _is_approved(resume_value: object) -> bool:
 
 @tool
 async def get_my_orders() -> dict:
-    """List all orders belonging to the currently logged-in customer."""
+    """List recent orders belonging to the currently logged-in customer (compact payload)."""
     user = get_tool_user()
-    return await backend_request("GET", f"/api/orders/user/{user.user_id}")
+    data = await backend_request("GET", f"/api/orders/user/{user.user_id}")
+    if isinstance(data, dict) and data.get("error"):
+        return data
+
+    orders = data.get("orders", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+    compact = []
+    for o in orders[:10]:
+        if not isinstance(o, dict):
+            continue
+        item_names = [
+            f"{it.get('quantity', 1)}x {it.get('name', 'Item')}"
+            for it in (o.get("items") or [])[:5]
+            if isinstance(it, dict)
+        ]
+        compact.append(
+            {
+                "order_id": o.get("order_id"),
+                "status": o.get("status"),
+                "total_amount": o.get("total_amount", o.get("amount")),
+                "created_at": o.get("created_at"),
+                "items": item_names,
+            }
+        )
+    return {
+        "total_orders": len(orders),
+        "showing": len(compact),
+        "orders": compact,
+    }
 
 
 @tool

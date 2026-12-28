@@ -13,7 +13,11 @@ from google.protobuf.json_format import MessageToDict
 from langgraph.types import Command
 
 from app.agents.classifier import classify_message
+from app.agents.rule_based_router import try_fast_route
+from app.agents.policy_faq_responder import answer_policy_faq_fast
+from app.agents.conversation_responder import answer_conversation_fast
 from app.api.schemas import ChatRequest, ChatResponse
+from app.cache.faq_cache import get_faq_cache
 from app.core.auth import AuthUser, get_current_user
 from app.core.chat_history import append_chat_message, get_chat_history
 from app.core.config import get_settings
@@ -487,6 +491,50 @@ async def chat_stream(
             )
             return
 
+        # Stage 1b: Tier 0 deterministic router (0 LLM tokens, <50ms!)
+        fast = await try_fast_route(guard.text)
+        if fast.handled:
+            latency_ms = int((time.perf_counter() - start) * 1000)
+            append_chat_message(user.user_id, thread_id, fast.reply, is_user=False, status="completed")
+            logger.info(
+                "fast_route_completed",
+                extra={"extra_data": {"thread_id": thread_id, "route": fast.route, "latency_ms": latency_ms}},
+            )
+            yield _sse_event({"type": "trace", "step": "fast_route", "name": fast.route, "text": f"⚡ {fast.route} (0 tokens)"})
+            yield _sse_event(
+                {
+                    "type": "done",
+                    "trace_id": trace_id,
+                    "thread_id": thread_id,
+                    "status": "completed",
+                    "reply": fast.reply,
+                    "pending_actions": [],
+                }
+            )
+            return
+
+        # Stage 1c: Public FAQ exact + semantic cache (0 LLM tokens, <20ms!)
+        cached_reply, hit_kind = get_faq_cache().get(guard.text)
+        if cached_reply:
+            latency_ms = int((time.perf_counter() - start) * 1000)
+            append_chat_message(user.user_id, thread_id, cached_reply, is_user=False, status="completed")
+            logger.info(
+                "faq_cache_completed",
+                extra={"extra_data": {"thread_id": thread_id, "kind": hit_kind, "latency_ms": latency_ms}},
+            )
+            yield _sse_event({"type": "trace", "step": "cache_hit", "name": f"faq_{hit_kind}", "text": f"⚡ cache hit ({hit_kind}, 0 tokens)"})
+            yield _sse_event(
+                {
+                    "type": "done",
+                    "trace_id": trace_id,
+                    "thread_id": thread_id,
+                    "status": "completed",
+                    "reply": cached_reply,
+                    "pending_actions": [],
+                }
+            )
+            return
+
         # Stage 2: Fast LLM classifier with recent Redis context
         if ev := emit_status("triage", "Understanding your request..."):
             yield ev
@@ -551,6 +599,69 @@ async def chat_stream(
                 }
             )
             return
+
+        # Stage 2b: Tier 1 single-call fast path for pure POLICY_FAQ (~700 tokens vs ~7,000!)
+        if triage.intent == "POLICY_FAQ":
+            if ev := emit_status("search_policies", "Searching FoodApp policies..."):
+                yield ev
+            faq_reply = await answer_policy_faq_fast(guard.text)
+            if faq_reply:
+                latency_ms = int((time.perf_counter() - start) * 1000)
+                get_faq_cache().set(guard.text, faq_reply)
+                append_chat_message(user.user_id, thread_id, faq_reply, is_user=False, status="completed")
+                logger.info(
+                    "tier1_faq_completed",
+                    extra={"extra_data": {"thread_id": thread_id, "latency_ms": latency_ms}},
+                )
+                yield _sse_event(
+                    {
+                        "type": "trace",
+                        "step": "tier1_faq",
+                        "name": "answer_policy_faq_fast",
+                        "text": "⚡ Tier 1 FAQ (Hybrid RAG + 1 LLM call)",
+                    }
+                )
+                yield _sse_event(
+                    {
+                        "type": "done",
+                        "trace_id": trace_id,
+                        "thread_id": thread_id,
+                        "status": "completed",
+                        "reply": faq_reply,
+                        "pending_actions": [],
+                    }
+                )
+                return
+
+        # Stage 2c: Lightweight fast-model path for simple CONVERSATION follow-ups
+        if triage.intent == "CONVERSATION" and triage.complexity == "simple":
+            conv_reply = await answer_conversation_fast(guard.text, get_chat_history(user.user_id)["messages"])
+            if conv_reply:
+                latency_ms = int((time.perf_counter() - start) * 1000)
+                append_chat_message(user.user_id, thread_id, conv_reply, is_user=False, status="completed")
+                logger.info(
+                    "simple_conversation_completed",
+                    extra={"extra_data": {"thread_id": thread_id, "latency_ms": latency_ms}},
+                )
+                yield _sse_event(
+                    {
+                        "type": "trace",
+                        "step": "fast_conversation",
+                        "name": "answer_conversation_fast",
+                        "text": "⚡ Fast model (conversation follow-up)",
+                    }
+                )
+                yield _sse_event(
+                    {
+                        "type": "done",
+                        "trace_id": trace_id,
+                        "thread_id": thread_id,
+                        "status": "completed",
+                        "reply": conv_reply,
+                        "pending_actions": [],
+                    }
+                )
+                return
 
         # Do not overwrite a paused HITL checkpoint if this thread still has a pending approval
         pending_for_thread = [
@@ -731,6 +842,9 @@ async def chat_stream(
 
         values = getattr(state, "values", {}) or {}
         reply = _extract_reply(values)
+        # Cache ONLY public, user-independent POLICY_FAQ answers (never private order/payment data!)
+        if triage.intent == "POLICY_FAQ" and reply and "briefly busy" not in reply.lower():
+            get_faq_cache().set(guard.text, reply)
         append_chat_message(user.user_id, thread_id, reply, is_user=False, status="completed")
         logger.info(
             "chat_stream_completed",

@@ -66,7 +66,18 @@ async def search_dishes(
     if is_veg is not None:
         items = [i for i in items if bool(i.get("is_veg")) is is_veg]
 
-    return {"query": cleaned, "count": len(items), "items": items[:10]}
+    compact = [
+        {
+            "item_id": i.get("item_id"),
+            "name": i.get("name"),
+            "price": i.get("price"),
+            "is_veg": i.get("is_veg"),
+            "rating": i.get("rating"),
+            "prep_time": i.get("prep_time"),
+        }
+        for i in items[:8]
+    ]
+    return {"query": cleaned, "count": len(items), "items": compact}
 
 
 @mcp.tool()
