@@ -32,6 +32,18 @@ class ApprovalStore:
             )
             """
         )
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS refund_claims (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                order_id TEXT NOT NULL,
+                payment_id TEXT NOT NULL,
+                amount REAL NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
         self._conn.commit()
 
     def create(
@@ -87,6 +99,53 @@ class ApprovalStore:
             (status, decided_by, datetime.now(timezone.utc).isoformat(), approval_id),
         )
         self._conn.commit()
+
+    def record_refund_claim(
+        self,
+        user_id: str,
+        order_id: str,
+        payment_id: str,
+        amount: float,
+    ) -> None:
+        """Record an executed refund so 7-day repeat-claim checks work across restarts."""
+        self._conn.execute(
+            """
+            INSERT INTO refund_claims (user_id, order_id, payment_id, amount, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                order_id,
+                payment_id,
+                amount,
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+        self._conn.commit()
+
+    def count_recent_refund_claims(self, user_id: str, days: int = 7) -> int:
+        """Count executed refunds + pending refund approvals for a user in the last N days."""
+        from datetime import timedelta
+
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        executed = self._conn.execute(
+            """
+            SELECT COUNT(*) FROM refund_claims
+            WHERE user_id = ? AND created_at >= ?
+            """,
+            (user_id, cutoff),
+        ).fetchone()[0]
+        pending = self._conn.execute(
+            """
+            SELECT COUNT(*) FROM approvals
+            WHERE user_id = ?
+              AND status = 'PENDING'
+              AND created_at >= ?
+              AND pending_actions LIKE '%"request_refund"%'
+            """,
+            (user_id, cutoff),
+        ).fetchone()[0]
+        return int(executed) + int(pending)
 
 
 @lru_cache(maxsize=1)

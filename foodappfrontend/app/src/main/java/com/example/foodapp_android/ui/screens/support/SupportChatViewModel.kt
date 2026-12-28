@@ -6,6 +6,8 @@ import com.example.foodapp_android.utils.Constants
 import com.example.foodapp_android.utils.TokenManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -50,8 +52,25 @@ class SupportChatViewModel @Inject constructor(
         .writeTimeout(15, TimeUnit.SECONDS)
         .build()
 
+    private var approvalPollJob: Job? = null
+
     init {
         loadHistory()
+    }
+
+    private fun startApprovalPolling() {
+        if (approvalPollJob?.isActive == true) return
+        approvalPollJob = viewModelScope.launch {
+            while (_uiState.value.awaitingApproval) {
+                delay(3_000L)
+                loadHistory()
+            }
+        }
+    }
+
+    override fun onCleared() {
+        approvalPollJob?.cancel()
+        super.onCleared()
     }
 
     fun loadHistory() {
@@ -91,10 +110,15 @@ class SupportChatViewModel @Inject constructor(
                             )
                         }
                     }
+                    val stillWaiting = loaded.lastOrNull()?.status == "awaiting_approval"
                     _uiState.value = _uiState.value.copy(
                         messages = loaded,
-                        threadId = savedThreadId.takeIf { it.isNotBlank() && it != "null" }
+                        threadId = savedThreadId.takeIf { it.isNotBlank() && it != "null" },
+                        awaitingApproval = stillWaiting
                     )
+                    if (stillWaiting) {
+                        startApprovalPolling()
+                    }
                 }
             } catch (_: Exception) {
                 // Keep empty chat UI if history fetch fails
@@ -235,6 +259,9 @@ class SupportChatViewModel @Inject constructor(
                                         traceSteps = emptyList(),
                                         streamingReply = ""
                                     )
+                                    if (status == "awaiting_approval") {
+                                        startApprovalPolling()
+                                    }
                                     receivedTerminalEvent = true
                                 }
 

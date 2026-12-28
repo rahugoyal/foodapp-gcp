@@ -32,7 +32,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 
 from app.agents.prompts import SUPPORT_SYSTEM_PROMPT
 from app.gateway.factory import get_chat_model
-from app.knowledge.bm25_store import get_bm25_policy_store
+from app.knowledge.hybrid_store import get_hybrid_policy_store
 from app.tools.policy_tools import search_policies
 
 REPORT_PATH = Path(__file__).resolve().parent / "policy_eval_report.json"
@@ -181,7 +181,7 @@ def _select_cases(args: argparse.Namespace) -> list[PolicyCase]:
 
 
 def run_retrieval(selected: list[PolicyCase], top_k: int = 3) -> int:
-    store = get_bm25_policy_store()
+    store = get_hybrid_policy_store()
     top1 = 0
     topk = 0
     results = []

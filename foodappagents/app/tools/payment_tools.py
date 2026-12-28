@@ -1,9 +1,11 @@
 from langchain_core.tools import tool
 from langgraph.types import interrupt
 
+from app.approvals.store import get_approval_store
+from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.guardrails.policy_gate import check_refund
-from app.tools.backend_client import backend_request
+from app.tools.backend_client import backend_request, get_tool_user
 from app.tools.order_tools import _is_approved, _normalize_order_id
 
 logger = get_logger(__name__)
@@ -30,11 +32,18 @@ async def request_refund(order_id: str, reason: str) -> dict:
     payment_id = payment.get("payment_id", "")
     payment_status = payment.get("status", "")
 
+    settings = get_settings()
+    user = get_tool_user()
+    store = get_approval_store()
+    recent_claims = store.count_recent_refund_claims(
+        user.user_id, days=settings.repeat_claim_window_days
+    )
+
     decision = check_refund(
         requested_amount=paid_amount,
         paid_amount=paid_amount,
         payment_status=payment_status,
-        recent_claims_count=0,  # TODO: wire real 7-day claim count from DB
+        recent_claims_count=recent_claims,
     )
     logger.info(
         "policy_decision",
@@ -44,6 +53,7 @@ async def request_refund(order_id: str, reason: str) -> dict:
                 "order_id": clean_id,
                 "paid_amount": paid_amount,
                 "payment_status": payment_status,
+                "recent_claims_7d": recent_claims,
                 "decision": decision.decision,
                 "policy_id": decision.policy_id,
                 "reason": decision.reason,
@@ -89,6 +99,8 @@ async def request_refund(order_id: str, reason: str) -> dict:
     result = await backend_request("POST", f"/api/payments/refund/{payment_id}")
     if result.get("error"):
         return result
+
+    store.record_refund_claim(user.user_id, clean_id, payment_id, paid_amount)
 
     return {
         "refunded": True,

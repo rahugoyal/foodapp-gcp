@@ -3,7 +3,7 @@ from typing import Any
 from langchain_core.tools import tool
 
 from app.core.logging import get_logger
-from app.knowledge.bm25_store import get_bm25_policy_store
+from app.knowledge.hybrid_store import get_hybrid_policy_store
 
 logger = get_logger(__name__)
 
@@ -16,7 +16,7 @@ def search_policies(query: str, top_k: int = 3) -> dict[str, Any]:
     delivery delays, coupons, veg/non-veg complaints, rider safety, or privacy.
     """
     try:
-        store = get_bm25_policy_store()
+        store = get_hybrid_policy_store()
         chunks = store.search_chunks(query, top_k=min(max(top_k, 1), 5))
     except Exception as exc:
         logger.exception("policy_rag_search_failed")

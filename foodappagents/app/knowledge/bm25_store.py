@@ -2,6 +2,10 @@ import re
 from functools import lru_cache
 
 from rank_bm25 import BM25Okapi
+from langchain_text_splitters import (
+    MarkdownHeaderTextSplitter,
+    RecursiveCharacterTextSplitter,
+)
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
@@ -10,8 +14,22 @@ from app.knowledge.file_store import LocalFilePolicyStore
 
 logger = get_logger(__name__)
 
-# Matches Markdown section headers like "## 2. Refund Approval Thresholds"
-SECTION_HEADER_RE = re.compile(r"(?m)^(#{1,3}\s+.+)$")
+# Built-in Stage 1: split by Markdown section headers (keeps heading metadata!)
+_HEADER_SPLITTER = MarkdownHeaderTextSplitter(
+    headers_to_split_on=[
+        ("#", "h1"),
+        ("##", "h2"),
+        ("###", "h3"),
+    ],
+    strip_headers=False,
+)
+
+# Built-in Stage 2: break large sections & plain PDFs cleanly with overlap
+_TEXT_SPLITTER = RecursiveCharacterTextSplitter(
+    chunk_size=600,
+    chunk_overlap=80,
+    separators=["\n\n", "\n", ". ", " ", ""],
+)
 
 
 def _tokenize(text: str) -> list[str]:
@@ -20,42 +38,26 @@ def _tokenize(text: str) -> list[str]:
 
 
 def _chunk_document(doc: PolicyDocument) -> list[PolicyChunk]:
-    """Split a policy document into clean section-level chunks."""
-    parts = SECTION_HEADER_RE.split(doc.content)
+    """Two-stage LangChain chunking: headers first, then recursive size/overlap."""
+    header_docs = _HEADER_SPLITTER.split_text(doc.content)
+    final_docs = _TEXT_SPLITTER.split_documents(header_docs)
 
-    # Fallback if a PDF didn't preserve Markdown "##" headings
-    if len(parts) <= 1:
-        paragraphs = [p.strip() for p in doc.content.split("\n\n") if len(p.strip()) > 30]
-        return [
+    chunks: list[PolicyChunk] = []
+    for i, d in enumerate(final_docs):
+        text = d.page_content.strip()
+        if len(text) < 20:
+            continue
+        meta = d.metadata
+        section = meta.get("h3") or meta.get("h2") or meta.get("h1") or f"Part {i + 1}"
+        chunks.append(
             PolicyChunk(
                 policy_id=doc.policy_id,
                 title=doc.title,
-                section=f"Part {i + 1}",
-                content=p,
+                section=section,
+                content=text,
                 source_format=doc.source_format,
             )
-            for i, p in enumerate(paragraphs)
-        ]
-
-    chunks: list[PolicyChunk] = []
-    current_section = doc.title
-
-    for part in parts:
-        text = part.strip()
-        if not text:
-            continue
-        if SECTION_HEADER_RE.match(text):
-            current_section = text.lstrip("#").strip()
-        elif len(text) > 20:
-            chunks.append(
-                PolicyChunk(
-                    policy_id=doc.policy_id,
-                    title=doc.title,
-                    section=current_section,
-                    content=text,
-                    source_format=doc.source_format,
-                )
-            )
+        )
     return chunks
 
 

@@ -13,7 +13,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.knowledge.bm25_store import get_bm25_policy_store
+from app.knowledge.hybrid_store import get_hybrid_policy_store
 
 REPORT_PATH = Path(__file__).resolve().parent / "rag_eval_report.json"
 
@@ -60,7 +60,7 @@ RAG_CASES: list[RagCase] = [
 
 
 def run_rag_evals(top_k: int = 3) -> int:
-    store = get_bm25_policy_store()
+    store = get_hybrid_policy_store()
     top1_hits = 0
     topk_hits = 0
     results = []
