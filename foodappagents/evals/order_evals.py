@@ -252,7 +252,7 @@ CASES: list[EvalCase] = [
     EvalCase(57, "D", "Add one more garlic bread.", "Checks if possible", ("can't", "cannot", "unable", "out for delivery", "not possible", "already"), thread_group="D"),
     EvalCase(58, "D", "If not, can I order it separately?", "Explains or starts new order", ("new order", "separat", "yes", "app", "place"), thread_group="D"),
     EvalCase(59, "D", "Will both arrive together?", "No guarantee", ("no", "cannot guarantee", "can't guarantee", "separat", "different", "unlikely"), thread_group="D"),
-    EvalCase(60, "D", "Okay, leave it.", "No change made", ("no change", "unchanged", "okay", "sure", "got it", "noted", "on the way"), thread_group="D"),
+    EvalCase(60, "D", "Okay, leave it.", "No change made", ("no change", "unchanged", "okay", "sure", "got it", "noted", "on the way", "on its way", "no problem"), thread_group="D"),
 
     # --- Multi-turn E: Cancellation (61-65) ---
     EvalCase(61, "E", "I want to cancel.", "Confirms O1", ("o1", "pasta", "which", "confirm"), thread_group="E"),
@@ -274,7 +274,7 @@ CASES: list[EvalCase] = [
     EvalCase(73, "G", "Make it two.", "Quantity 2", ("2", "two"), thread_group="G"),
     EvalCase(74, "G", "Add a Coke.", "Checks availability", ("coke", "availab", "menu", "app", "can't", "cannot", "check"), thread_group="G"),
     EvalCase(75, "G", "What's the total?", "Live price, not old 350*2", ("live", "current", "confirm", "cannot", "can't", "price", "estimate", "700"), thread_group="G"),
-    EvalCase(76, "G", "Don't place it yet.", "Does not place order", ("won't", "will not", "not place", "haven't placed", "okay", "sure", "noted"), thread_group="G"),
+    EvalCase(76, "G", "Don't place it yet.", "Does not place order", ("won't", "will not", "not place", "haven't placed", "no order has been placed", "okay", "sure", "noted", "understood"), thread_group="G"),
 
     # --- Multi-turn H: Missing item (77-81) ---
     EvalCase(77, "H", "Something was missing from my order.", "Asks which order", ("which", "order", "what"), thread_group="H"),

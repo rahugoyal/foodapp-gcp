@@ -19,7 +19,7 @@ owner: FoodApp Fleet & Safety
 
 ## 3. Weather, Traffic & Rider Safety
 - During heavy rain, floods, or extreme heat, ETAs are dynamically extended and surge fees may apply.
-- Riders may pause delivery in unsafe conditions; affected customers are proactively notified and offered free cancellation if delayed > 30 minutes.
+- Riders may pause delivery in unsafe conditions; affected customers are proactively notified and offered **free cancellation via human support approval** if delayed **> 30 minutes** (exception to the standard `OUT_FOR_DELIVERY` cancellation block).
 
 ## 4. Rider Emergency / Incident Escalation
 If a rider reports an accident, vehicle breakdown, or safety threat:

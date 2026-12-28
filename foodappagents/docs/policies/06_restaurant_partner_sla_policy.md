@@ -15,12 +15,12 @@ owner: FoodApp Partner Operations
 ## 2. Out-of-Stock & Substitutions
 - Restaurants must mark unavailable dishes as `is_available = false` immediately.
 - Substitutions are **not allowed** without explicit customer confirmation.
-- Partial unavailable items → refund the unavailable item value automatically (or cancel full order if customer chooses).
+- Partial unavailable items → refund the unavailable item value automatically if **≤ ₹300** (1st claim in 7 days), or pause for **human support approval** if **> ₹300** (or cancel full order if customer chooses).
 
 ## 3. Packaging & Food Quality Standards
 - Liquids and hot items must be sealed and spill-proof.
 - Tamper-evident seals are mandatory on all delivery bags.
-- **Veg / Non-Veg separation**: Mixing vegetarian and non-vegetarian items or sending non-veg for a veg order is a **Severity-1 complaint** — full refund + immediate escalation to Partner Quality team.
+- **Veg / Non-Veg separation**: Mixing vegetarian and non-vegetarian items or sending non-veg for a veg order is a **Severity-1 complaint** — eligible for a full refund (**human approval required if > ₹300**) + immediate escalation to Partner Quality team.
 
 ## 4. Food Safety Incidents (P0 Escalation)
 Reports of foreign objects, spoiled food, allergic reactions, or food poisoning:
