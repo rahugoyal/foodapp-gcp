@@ -40,8 +40,29 @@ async def backend_request(
     }
     url = f"{settings.backend_gateway_url}{path}"
 
-    async with httpx.AsyncClient(timeout=settings.backend_timeout_seconds) as client:
-        resp = await client.request(method, url, headers=headers, json=json_body)
+    try:
+        async with httpx.AsyncClient(timeout=settings.backend_timeout_seconds) as client:
+            resp = await client.request(method, url, headers=headers, json=json_body)
+    except httpx.TimeoutException:
+        logger.warning(
+            "backend_tool_timeout",
+            extra={"extra_data": {"method": method, "path": path}},
+        )
+        return {
+            "error": True,
+            "status_code": 504,
+            "detail": f"Backend service timed out calling {path}.",
+        }
+    except httpx.RequestError as exc:
+        logger.warning(
+            "backend_tool_unreachable",
+            extra={"extra_data": {"method": method, "path": path, "error": str(exc)}},
+        )
+        return {
+            "error": True,
+            "status_code": 503,
+            "detail": f"Backend service temporarily unavailable calling {path}.",
+        }
 
     logger.info(
         "backend_tool_call",
@@ -61,4 +82,11 @@ async def backend_request(
             "detail": resp.text[:300],
         }
 
-    return resp.json()
+    try:
+        return resp.json()
+    except ValueError:
+        return {
+            "error": True,
+            "status_code": resp.status_code,
+            "detail": "Backend returned a non-JSON response.",
+        }

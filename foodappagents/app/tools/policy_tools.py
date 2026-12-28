@@ -15,8 +15,17 @@ def search_policies(query: str, top_k: int = 3) -> dict[str, Any]:
     Call this tool for questions about cancellation fees, refund rules/SLAs,
     delivery delays, coupons, veg/non-veg complaints, rider safety, or privacy.
     """
-    store = get_bm25_policy_store()
-    chunks = store.search_chunks(query, top_k=min(max(top_k, 1), 5))
+    try:
+        store = get_bm25_policy_store()
+        chunks = store.search_chunks(query, top_k=min(max(top_k, 1), 5))
+    except Exception as exc:
+        logger.exception("policy_rag_search_failed")
+        return {
+            "found": False,
+            "error": True,
+            "message": f"Policy search temporarily unavailable: {exc}",
+            "results": [],
+        }
 
     logger.info(
         "policy_rag_search",

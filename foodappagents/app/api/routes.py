@@ -204,7 +204,11 @@ async def chat(
         f"{'Customer' if m.get('is_user') else 'Agent'}: {str(m.get('text', ''))[:200]}"
         for m in recent_msgs
     )
-    triage = await classify_message(context_text or guard.text)
+    try:
+        triage = await classify_message(context_text or guard.text)
+    except Exception:
+        logger.exception("classifier_failed")
+        raise HTTPException(status_code=502, detail="AI service temporarily unavailable")
     if not triage.is_safe or triage.intent == "UNSAFE":
         latency_ms = int((time.perf_counter() - start) * 1000)
         reply = (
@@ -351,19 +355,26 @@ def _summarize_tool_input(tool_name: str, tool_input: Any) -> str:
         if tool_name == "task":
             subagent = str(tool_input.get("subagent_type", "")).strip()
             return f"delegate → {subagent or 'specialist'}"
-        parts = [f"{k}={str(v)[:32]}" for k, v in tool_input.items() if v is not None]
+        parts = [f"{k}={str(v)[:32]}" for k, v in tool_input.items() if k and v is not None and v != {}]
         return ", ".join(parts)[:90]
     return str(tool_input or "")[:90]
 
 
 def _summarize_tool_output(tool_name: str, raw_output: Any) -> str:
+    # Unwrap LangGraph Command(update={'messages': [ToolMessage(content=...)]}) returned by subagents
+    update = getattr(raw_output, "update", None)
+    if isinstance(update, dict):
+        msgs = update.get("messages")
+        if isinstance(msgs, list) and msgs:
+            raw_output = msgs[-1]
+
     content = getattr(raw_output, "content", raw_output)
     if isinstance(content, str):
         stripped = content.strip()
         try:
             content = json.loads(stripped)
         except Exception:
-            return stripped.replace("\n", " ")[:90] or "done"
+            return stripped.replace("\n", " ")[:180] or "done"
 
     if isinstance(content, dict):
         if content.get("error"):
@@ -422,7 +433,13 @@ async def chat_stream(
 
         logger.info(
             "chat_stream_started",
-            extra={"extra_data": {"thread_id": thread_id, "message_len": len(req.message)}},
+            extra={
+                "extra_data": {
+                    "thread_id": thread_id,
+                    "message_len": len(req.message),
+                    "query": req.message[:200],
+                }
+            },
         )
         append_chat_message(user.user_id, thread_id, req.message, is_user=True)
 
@@ -458,7 +475,17 @@ async def chat_stream(
             f"{'Customer' if m.get('is_user') else 'Agent'}: {str(m.get('text', ''))[:200]}"
             for m in recent_msgs
         )
-        triage = await classify_message(context_text or guard.text)
+        try:
+            triage = await classify_message(context_text or guard.text)
+        except Exception:
+            logger.exception("classifier_stream_failed")
+            yield _sse_event(
+                {
+                    "type": "error",
+                    "text": "AI service temporarily unavailable. Please try again.",
+                }
+            )
+            return
         if not triage.is_safe or triage.intent == "UNSAFE":
             latency_ms = int((time.perf_counter() - start) * 1000)
             reply = (
@@ -499,6 +526,30 @@ async def chat_stream(
                     "trace_id": trace_id,
                     "thread_id": thread_id,
                     "status": "completed",
+                    "reply": reply,
+                    "pending_actions": [],
+                }
+            )
+            return
+
+        # Do not overwrite a paused HITL checkpoint if this thread still has a pending approval
+        pending_for_thread = [
+            item for item in get_approval_store().list_pending()
+            if item.get("thread_id") == thread_id
+        ]
+        if pending_for_thread:
+            approval_id = pending_for_thread[0]["approval_id"]
+            reply = (
+                f"Your previous request ({approval_id}) is still awaiting human support approval. "
+                "Please wait for our team to review it so we don't interrupt it."
+            )
+            append_chat_message(user.user_id, thread_id, reply, is_user=False, status="awaiting_approval")
+            yield _sse_event(
+                {
+                    "type": "done",
+                    "trace_id": trace_id,
+                    "thread_id": thread_id,
+                    "status": "awaiting_approval",
                     "reply": reply,
                     "pending_actions": [],
                 }
@@ -642,6 +693,7 @@ async def chat_stream(
                         "approval_id": approval_id,
                         "latency_ms": latency_ms,
                         "pending_count": len(interrupts),
+                        "reply": reply[:400],
                     }
                 },
             )
@@ -662,7 +714,13 @@ async def chat_stream(
         append_chat_message(user.user_id, thread_id, reply, is_user=False, status="completed")
         logger.info(
             "chat_stream_completed",
-            extra={"extra_data": {"thread_id": thread_id, "latency_ms": latency_ms}},
+            extra={
+                "extra_data": {
+                    "thread_id": thread_id,
+                    "latency_ms": latency_ms,
+                    "reply": reply[:400],
+                }
+            },
         )
         yield _sse_event(
             {
@@ -724,15 +782,31 @@ async def decide_approval(
 
     agent = request.app.state.agent
     config = {"configurable": {"thread_id": record["thread_id"]}}
-    result = await agent.ainvoke(
-        Command(resume={"decisions": [{"type": decision}]}),
-        config=config,
-    )
+    try:
+        result = await agent.ainvoke(
+            Command(resume={"decisions": [{"type": decision}]}),
+            config=config,
+        )
+    except Exception:
+        logger.exception("admin_approval_resume_failed")
+        raise HTTPException(status_code=502, detail="Failed to resume approval. Please try again.")
     new_status = "APPROVED" if decision == "approve" else "REJECTED"
     store.mark_decided(approval_id, new_status, admin)
     _pending_user_contexts.pop(record["thread_id"], None)
     reply = _extract_reply(result)
     append_chat_message(record["user_id"], record["thread_id"], reply, is_user=False, status="completed")
+    logger.info(
+        "admin_approval_decided",
+        extra={
+            "extra_data": {
+                "thread_id": record["thread_id"],
+                "approval_id": approval_id,
+                "decision": new_status,
+                "decided_by": admin,
+                "reply": reply[:400],
+            }
+        },
+    )
     return {
         "approval_id": approval_id,
         "status": new_status,

@@ -4,10 +4,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import router
-from app.core.config import get_settings
+from app.core.config import BASE_DIR, get_settings
 from app.core.logging import setup_logging
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-from app.core.config import BASE_DIR
 from app.agents.deep_support_agent import get_deep_support_agent
 
 CHECKPOINT_DB = str(BASE_DIR / "checkpoints.db")
