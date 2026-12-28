@@ -1,0 +1,96 @@
+"""Standalone Streamable HTTP MCP server for FoodApp Menu Discovery & Nutrition.
+
+Runs on: http://localhost:8011/mcp
+Start:
+    cd /Users/rahul/foodapp/foodappagents
+    .venv/bin/python -m menu_mcp_server.main
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+from mcp.server.fastmcp import FastMCP
+
+BACKEND_GATEWAY_URL = os.getenv("BACKEND_GATEWAY_URL", "http://localhost:8081").rstrip("/")
+MCP_HOST = os.getenv("MENU_MCP_HOST", "0.0.0.0")
+MCP_PORT = int(os.getenv("MENU_MCP_PORT", "8011"))
+
+mcp = FastMCP(
+    name="foodapp-menu",
+    host=MCP_HOST,
+    port=MCP_PORT,
+    stateless_http=True,
+)
+
+
+async def _get_json(path: str) -> dict[str, Any]:
+    url = f"{BACKEND_GATEWAY_URL}{path}"
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(url)
+        if resp.status_code >= 400:
+            return {"error": True, "status_code": resp.status_code, "detail": resp.text[:300]}
+        return resp.json()
+    except httpx.RequestError as exc:
+        return {"error": True, "status_code": 503, "detail": f"Menu backend unreachable: {exc}"}
+
+
+@mcp.tool()
+async def list_categories() -> dict[str, Any]:
+    """List all FoodApp menu categories (e.g., Biryani, North Indian, Burgers & Pizza)."""
+    return await _get_json("/api/menu/categories")
+
+
+@mcp.tool()
+async def search_dishes(
+    query: str,
+    max_price: float | None = None,
+    is_veg: bool | None = None,
+) -> dict[str, Any]:
+    """Search live available dishes on FoodApp with optional max_price (INR) and is_veg filters."""
+    cleaned = query.strip()
+    if not cleaned:
+        return {"error": True, "detail": "Search query cannot be empty."}
+
+    data = await _get_json(f"/api/menu/search?q={quote(cleaned)}")
+    if data.get("error"):
+        return data
+
+    items = data.get("items", [])
+    if max_price is not None:
+        items = [i for i in items if float(i.get("price", 0)) <= max_price]
+    if is_veg is not None:
+        items = [i for i in items if bool(i.get("is_veg")) is is_veg]
+
+    return {"query": cleaned, "count": len(items), "items": items[:10]}
+
+
+@mcp.tool()
+async def get_menu_item(item_id: str) -> dict[str, Any]:
+    """Get authoritative live details, price, availability, and prep time for one menu item."""
+    return await _get_json(f"/api/menu/item/{item_id.strip()}")
+
+
+@mcp.tool()
+async def get_nutrition_info(dish_name: str) -> dict[str, Any]:
+    """
+    Placeholder upcoming nutrition & allergen tool served over MCP.
+    Flags missing verified nutrition data instead of inventing calories/protein.
+    """
+    return {
+        "dish_name": dish_name.strip(),
+        "verified": False,
+        "message": (
+            "Verified nutrition & allergen metadata is not yet available in the catalog "
+            "for this dish. Please check with the restaurant before ordering for strict allergies."
+        ),
+    }
+
+
+if __name__ == "__main__":
+    print(f"Starting FoodApp Menu MCP Server (Streamable HTTP) on http://{MCP_HOST}:{MCP_PORT}/mcp")
+    mcp.run(transport="streamable-http")

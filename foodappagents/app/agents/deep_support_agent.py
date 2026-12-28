@@ -5,12 +5,14 @@ from app.agents.prompts import SUPPORT_SYSTEM_PROMPT
 from app.gateway.factory import get_chat_model
 from app.guardrails.middleware import build_agent_middleware
 from app.tools.a2a_tools import A2A_TOOLS
+from app.tools.cart_tools import CART_TOOLS
 from app.tools.order_tools import ORDER_TOOLS
 from app.tools.payment_tools import PAYMENT_TOOLS
 from app.tools.policy_tools import POLICY_TOOLS
+from app.tools.user_tools import USER_TOOLS
 
 
-def get_deep_support_agent(checkpointer):
+def get_deep_support_agent(checkpointer, menu_tools: list | None = None):
     """
     V3 Hybrid Supervisor using `deepagents` (create_deep_agent).
 
@@ -66,6 +68,22 @@ def get_deep_support_agent(checkpointer):
             "tools": POLICY_TOOLS,
             "middleware": subagent_retry,
         },
+        {
+            "name": "menu-cart-specialist",
+            "description": (
+                "Searches live FoodApp menu categories and dishes (with price/veg filters), "
+                "reads customer profile, and views or updates the customer's cart."
+            ),
+            "system_prompt": (
+                f"{SUPPORT_SYSTEM_PROMPT}\n\n"
+                "ROLE: Menu & Cart Specialist. Always call search_dishes/get_menu_item for live prices "
+                "and availability — never guess menu prices. Before adding to cart, confirm the item "
+                "exists via search_dishes and use its exact item_id."
+            ),
+            "model": fast_model,
+            "tools": list(menu_tools or []) + CART_TOOLS + USER_TOOLS,
+            "middleware": subagent_retry,
+        },
     ]
 
     return create_deep_agent(
@@ -75,7 +93,7 @@ def get_deep_support_agent(checkpointer):
             "You are the Lead FoodApp Support Supervisor. "
             "For multi-part questions, decompose the request and delegate each part "
             "to the right subagent using the `task` tool: "
-            "`order-specialist`, `payment-specialist`, or `policy-specialist`. "
+            "`order-specialist`, `payment-specialist`, `policy-specialist`, or `menu-cart-specialist`. "
             "Combine their findings into ONE concise 2–4 sentence answer."
         ),
         subagents=subagents,

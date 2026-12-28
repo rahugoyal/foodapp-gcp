@@ -323,12 +323,22 @@ _TOOL_STATUS_LABELS: dict[str, str] = {
     "request_refund": "Submitting refund request...",
     "search_policies": "Searching FoodApp policies...",
     "ask_restaurant_agent": "Checking with restaurant kitchen...",
+    "get_profile": "Checking your profile...",
+    "list_categories": "Loading menu categories...",
+    "search_dishes": "Searching the menu...",
+    "get_menu_item": "Checking dish price & availability...",
+    "get_nutrition_info": "Checking nutrition & allergen info...",
+    "get_cart": "Checking your cart...",
+    "add_to_cart": "Adding item to your cart...",
+    "update_cart_item": "Updating your cart...",
+    "remove_cart_item": "Removing item from your cart...",
 }
 
 _SUBAGENT_LABELS: dict[str, str] = {
     "order-specialist": "Order Specialist",
     "payment-specialist": "Payment Specialist",
     "policy-specialist": "Policy Specialist",
+    "menu-cart-specialist": "Menu & Cart Specialist",
 }
 
 

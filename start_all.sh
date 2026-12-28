@@ -8,7 +8,7 @@ AGENTS_DIR="$ROOT_DIR/foodappagents"
 echo "1/3 Starting Docker backend services..."
 docker compose -f "$BACKEND_DIR/docker-compose.yml" up -d
 
-echo "2/3 Starting Remote Restaurant A2A Agent on :8010..."
+echo "2/4 Starting Remote Restaurant A2A Agent on :8010..."
 if ! lsof -i :8010 >/dev/null 2>&1; then
   (cd "$AGENTS_DIR" && nohup "$AGENTS_DIR/.venv/bin/uvicorn" restaurant_agent.main:app --host 0.0.0.0 --port 8010 \
     > /tmp/restaurant_agent.log 2>&1 &)
@@ -17,7 +17,17 @@ else
   echo "    Already running on :8010"
 fi
 
-echo "3/3 Starting Main Support Agent on :8009..."
+echo "3/4 Starting Menu Streamable HTTP MCP Server on :8011..."
+if ! lsof -i :8011 >/dev/null 2>&1; then
+  (cd "$AGENTS_DIR" && nohup "$AGENTS_DIR/.venv/bin/python" -m menu_mcp_server.main \
+    > /tmp/menu_mcp.log 2>&1 &)
+  echo "    Started (logs: /tmp/menu_mcp.log)"
+else
+  echo "    Already running on :8011"
+fi
+
+sleep 1
+echo "4/4 Starting Main Support Agent on :8009..."
 if ! lsof -i :8009 >/dev/null 2>&1; then
   (cd "$AGENTS_DIR" && nohup "$AGENTS_DIR/.venv/bin/uvicorn" main:app --host 0.0.0.0 --port 8009 \
     > /tmp/foodappagents.log 2>&1 &)
