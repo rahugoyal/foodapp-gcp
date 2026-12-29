@@ -26,6 +26,23 @@ def get_tool_user() -> AuthUser:
     return user
 
 
+def _map_error_code(status_code: int) -> str:
+    """Map HTTP status codes to stable typed tool error codes."""
+    if status_code in (401, 403):
+        return "AUTH_DENIED"
+    if status_code == 404:
+        return "NOT_FOUND"
+    if status_code == 409:
+        return "CONFLICT"
+    if status_code == 429:
+        return "RATE_LIMITED"
+    if status_code == 504:
+        return "TIMEOUT"
+    if status_code >= 500:
+        return "UNAVAILABLE"
+    return "BACKEND_ERROR"
+
+
 async def backend_request(
     method: str,
     path: str,
@@ -53,6 +70,7 @@ async def backend_request(
         )
         return {
             "error": True,
+            "error_code": "TIMEOUT",
             "status_code": 504,
             "detail": f"Backend service timed out calling {path}.",
         }
@@ -63,6 +81,7 @@ async def backend_request(
         )
         return {
             "error": True,
+            "error_code": "UNAVAILABLE",
             "status_code": 503,
             "detail": f"Backend service temporarily unavailable calling {path}.",
         }
@@ -81,6 +100,7 @@ async def backend_request(
     if resp.status_code >= 400:
         return {
             "error": True,
+            "error_code": _map_error_code(resp.status_code),
             "status_code": resp.status_code,
             "detail": resp.text[:300],
         }
@@ -90,6 +110,7 @@ async def backend_request(
     except ValueError:
         return {
             "error": True,
+            "error_code": "BAD_RESPONSE",
             "status_code": resp.status_code,
             "detail": "Backend returned a non-JSON response.",
         }

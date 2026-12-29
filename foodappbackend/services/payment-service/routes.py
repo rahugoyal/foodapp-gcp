@@ -39,7 +39,7 @@ def publish_payment_event(data: dict):
 
 
 from database import get_db
-from models import Payment
+from models import Payment, PaymentIdempotencyKey
 from schemas import (
     CreatePaymentOrderRequest, CreatePaymentOrderResponse,
     ProcessPaymentRequest, ProcessPaymentResponse,
@@ -179,7 +179,28 @@ def get_payment_status(order_id: str, db: Session = Depends(get_db), current_use
 
 
 @router.post("/payments/refund/{payment_id}", response_model=RefundResponse)
-def refund_payment(payment_id: str, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user_id: str = Depends(get_current_user_id)):
+def refund_payment(
+    payment_id: str,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user_id: str = Depends(get_current_user_id),
+    x_idempotency_key: Optional[str] = Header(None),
+):
+    idem_key = x_idempotency_key.strip()[:128] if x_idempotency_key else None
+    if idem_key:
+        existing_idem = (
+            db.query(PaymentIdempotencyKey)
+            .filter(PaymentIdempotencyKey.idempotency_key == idem_key)
+            .first()
+        )
+        if existing_idem:
+            if existing_idem.user_id != current_user_id:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Idempotency key already used by another user",
+                )
+            return RefundResponse(**existing_idem.response_payload)
+
     payment = db.query(Payment).filter(Payment.payment_id == payment_id).first()
     if not payment:
         raise HTTPException(status_code=404, detail="Payment not found")
@@ -187,6 +208,20 @@ def refund_payment(payment_id: str, background_tasks: BackgroundTasks, db: Sessi
     if payment.status != "SUCCESS":
         raise HTTPException(status_code=400, detail=f"Cannot refund — payment status is: {payment.status}")
     payment.status = "REFUNDED"
+    response_payload = {
+        "payment_id": payment.payment_id,
+        "order_id":   payment.order_id,
+        "amount":     float(payment.amount),
+        "status":     payment.status,
+        "message":    "Refund processed successfully!",
+    }
+    if idem_key:
+        db.add(PaymentIdempotencyKey(
+            idempotency_key=idem_key,
+            user_id=current_user_id,
+            payment_id=payment.payment_id,
+            response_payload=response_payload,
+        ))
     db.commit()
     db.refresh(payment)
     background_tasks.add_task(publish_payment_event, {
@@ -196,8 +231,4 @@ def refund_payment(payment_id: str, background_tasks: BackgroundTasks, db: Sessi
         "amount":   float(payment.amount),
         "message":  f"Refund of Rs.{payment.amount} processed!"
     })
-    return RefundResponse(
-        payment_id=payment.payment_id, order_id=payment.order_id,
-        amount=float(payment.amount), status=payment.status,
-        message="Refund processed successfully!"
-    )
+    return RefundResponse(**response_payload)
