@@ -11,6 +11,8 @@ class PolicyDocument:
     content: str
     source_path: str
     source_format: str  # "md" or "pdf"
+    policy_version: str = "v1.0"
+    effective_date: str = "2026-12-01"
 
 
 @dataclass(frozen=True)
@@ -23,6 +25,8 @@ class PolicyChunk:
     content: str
     source_format: str
     score: float = 0.0
+    policy_version: str = "v1.0"
+    effective_date: str = "2026-12-01"
 
 
 class BasePolicyStore(ABC):

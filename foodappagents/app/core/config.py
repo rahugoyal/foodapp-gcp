@@ -93,6 +93,19 @@ class Settings(BaseModel):
     # Keep numbers synced with docs/policies/02_refund_and_payment_policy.md
     policies_dir: Path = BASE_DIR / "docs" / "policies"
     pdfs_dir: Path = BASE_DIR / "docs" / "pdfs"
+    policy_vector_backend: Literal["memory", "pgvector"] = Field(
+        default_factory=lambda: cast(
+            Literal["memory", "pgvector"],
+            os.getenv("POLICY_VECTOR_BACKEND", "memory").lower(),
+        )
+    )
+    database_url: str = Field(default_factory=lambda: os.getenv("DATABASE_URL", ""))
+    enable_parent_child_rag: bool = Field(
+        default_factory=lambda: os.getenv("ENABLE_PARENT_CHILD_RAG", "false").lower() == "true"
+    )
+    enable_cross_encoder: bool = Field(
+        default_factory=lambda: os.getenv("ENABLE_CROSS_ENCODER", "false").lower() == "true"
+    )
 
     # Redis (for 5-day persistent chat history across logout/restart)
     redis_host: str = Field(default_factory=lambda: os.getenv("REDIS_HOST", "localhost"))

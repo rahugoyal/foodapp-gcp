@@ -16,3 +16,18 @@ class User(Base):
     is_active  = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class UserPreference(Base):
+    """Consented, editable, deletable long-term food preferences (Design Doc §8)."""
+
+    __tablename__ = "user_preferences"
+
+    user_id           = Column(String, primary_key=True)
+    dietary_type      = Column(String(32), nullable=True)   # veg, non_veg, vegan, jain
+    allergens         = Column(Text, nullable=True)         # comma-separated (e.g. peanuts,dairy)
+    favorite_cuisines = Column(Text, nullable=True)         # comma-separated (e.g. biryani,south_indian)
+    spice_level       = Column(String(16), nullable=True)   # mild, medium, spicy
+    budget_inr        = Column(String(16), nullable=True)   # optional typical meal budget
+    consent_given     = Column(Boolean, default=True, nullable=False)
+    updated_at        = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
