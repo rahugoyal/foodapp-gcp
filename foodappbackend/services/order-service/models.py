@@ -23,3 +23,15 @@ class Order(Base):
     delivery_address = Column(String, nullable=True)
     created_at     = Column(DateTime, server_default=func.now())
     updated_at     = Column(DateTime, onupdate=func.now())
+
+
+class OrderIdempotencyKey(Base):
+    """Stores X-Idempotency-Key results so retried order placements never duplicate."""
+
+    __tablename__ = "order_idempotency_keys"
+
+    idempotency_key  = Column(String(128), primary_key=True)
+    user_id          = Column(String, nullable=False, index=True)
+    order_id         = Column(String, nullable=False)
+    response_payload = Column(JSON, nullable=False)
+    created_at       = Column(DateTime, server_default=func.now())

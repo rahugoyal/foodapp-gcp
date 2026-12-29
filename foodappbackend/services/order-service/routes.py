@@ -16,7 +16,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 from dotenv import load_dotenv
 from database import get_db
-from models import Order, OrderStatus
+from models import Order, OrderIdempotencyKey, OrderStatus
 from schemas import PlaceOrderRequest, UpdateOrderStatus
 from shared.utils.redis_client import get_cart, clear_cart, cache_order_status
 
@@ -38,7 +38,16 @@ ALLOWED_TRANSITIONS = {
 }
 
 
-def _verify_user_access(requested_user_id: str, x_user_id: Optional[str]):
+DELIVERY_STATUSES = {OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED}
+
+
+def _verify_user_access(
+    requested_user_id: str,
+    x_user_id: Optional[str],
+    x_user_role: Optional[str] = None,
+):
+    if x_user_role in {"support_admin", "delivery_partner"}:
+        return
     if x_user_id and x_user_id != requested_user_id:
         raise HTTPException(status_code=403, detail="Forbidden: user mismatch")
 
@@ -64,8 +73,27 @@ def place_order(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     x_user_id: Optional[str] = Header(None),
+    x_idempotency_key: Optional[str] = Header(None),
 ):
     _verify_user_access(request.user_id, x_user_id)
+
+    # Step 0: Server-side idempotency check (prevents duplicate orders on retries)
+    idem_key = x_idempotency_key.strip()[:128] if x_idempotency_key else None
+    if idem_key:
+        existing_idem = (
+            db.query(OrderIdempotencyKey)
+            .filter(OrderIdempotencyKey.idempotency_key == idem_key)
+            .first()
+        )
+        if existing_idem:
+            if existing_idem.user_id != request.user_id:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Idempotency key already used by another user",
+                )
+            replayed = dict(existing_idem.response_payload)
+            replayed["replayed"] = True
+            return replayed
 
     # Step 1: Get cart from Redis
     cart = get_cart(request.user_id)
@@ -73,9 +101,17 @@ def place_order(
     if not cart["items"]:
         raise HTTPException(status_code=400, detail="Cart is empty! Add items first.")
 
-    # Step 2: Save order to PostgreSQL
+    # Step 2: Save order (+ idempotency record in the same DB transaction)
     order_id = f"ORD-{str(uuid.uuid4())[:8].upper()}"
     items_list = list(cart["items"].values())
+
+    response_payload = {
+        "message":      "Order placed successfully!",
+        "order_id":     order_id,
+        "items":        items_list,
+        "total_amount": cart["total"],
+        "status":       OrderStatus.PLACED.value,
+    }
 
     order = Order(
         order_id         = order_id,
@@ -86,6 +122,13 @@ def place_order(
         delivery_address = request.delivery_address
     )
     db.add(order)
+    if idem_key:
+        db.add(OrderIdempotencyKey(
+            idempotency_key=idem_key,
+            user_id=request.user_id,
+            order_id=order_id,
+            response_payload=response_payload,
+        ))
     db.commit()
     db.refresh(order)
 
@@ -108,13 +151,7 @@ def place_order(
         "status":        OrderStatus.PLACED.value
     })
 
-    return {
-        "message":      "Order placed successfully!",
-        "order_id":     order_id,
-        "items":        items_list,
-        "total_amount": cart["total"],
-        "status":       OrderStatus.PLACED.value
-    }
+    return response_payload
 
 
 @router.get("/orders/{order_id}")
@@ -122,11 +159,12 @@ def get_order(
     order_id: str,
     db: Session = Depends(get_db),
     x_user_id: Optional[str] = Header(None),
+    x_user_role: Optional[str] = Header(None),
 ):
     order = db.query(Order).filter(Order.order_id == order_id).first()
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
-    _verify_user_access(order.user_id, x_user_id)
+    _verify_user_access(order.user_id, x_user_id, x_user_role)
     return {
         "order_id":         order.order_id,
         "user_id":          order.user_id,
@@ -163,6 +201,8 @@ def update_status(
     request: UpdateOrderStatus,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
+    x_user_id: Optional[str] = Header(None),
+    x_user_role: Optional[str] = Header(None),
 ):
     order = db.query(Order).filter(Order.order_id == request.order_id).first()
     if not order:
@@ -170,6 +210,25 @@ def update_status(
 
     old_status = order.status if isinstance(order.status, OrderStatus) else OrderStatus(order.status)
     new_status = request.status
+
+    # Strict RBAC enforcement
+    role = (x_user_role or "customer").lower()
+    if role == "support_admin":
+        pass
+    elif role == "delivery_partner":
+        if new_status not in DELIVERY_STATUSES:
+            raise HTTPException(
+                status_code=403,
+                detail="Delivery partners may only set OUT_FOR_DELIVERY or DELIVERED",
+            )
+    else:
+        if x_user_id and x_user_id != order.user_id:
+            raise HTTPException(status_code=403, detail="Forbidden: cannot modify another user's order")
+        if new_status != OrderStatus.CANCELLED:
+            raise HTTPException(
+                status_code=403,
+                detail="Customers may only cancel their own order",
+            )
 
     if new_status not in ALLOWED_TRANSITIONS.get(old_status, set()):
         raise HTTPException(

@@ -3,6 +3,10 @@ name: Deploy to Google Cloud Run
 on:
   push:
     branches: [ main ]
+    paths:
+      - "foodappbackend/**"
+      - "foodappagents/**"
+      - ".github/workflows/deploy.yml"
     tags:
       - "v*.*.*"
   workflow_dispatch:
