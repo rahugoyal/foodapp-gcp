@@ -1,31 +1,32 @@
-name: Deploy Food App to Cloud Run
+name: Deploy FoodApp Backend
 
 on:
-  push:
-    branches: [ main ]
+  # Manual trigger only until GCP_SA_KEY & runtime secrets are configured in GitHub Secrets.
+  # Automated PR checks live in ci.yml and free image publishing lives in publish-artifacts.yml.
+  workflow_dispatch:
 
 env:
   PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
   REGION: ${{ secrets.GCP_REGION }}
-  REGISTRY: asia-south1-docker.pkg.dev/foodapp-demo-2025/foodapp-repo
+  REGISTRY: ${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/foodapp
 
 jobs:
   deploy-user-service:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - id: auth
-        uses: google-github-actions/auth@v1
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
-      - uses: google-github-actions/setup-gcloud@v1
+      - uses: google-github-actions/setup-gcloud@v2
       - name: Configure Docker
-        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+        run: gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
       - name: Build & Push
         run: |
           docker build --platform linux/amd64 \
-            -f services/user-service/Dockerfile \
-            -t $REGISTRY/user-service:${{ github.sha }} .
+            -f foodappbackend/services/user-service/Dockerfile \
+            -t $REGISTRY/user-service:${{ github.sha }} \
+            foodappbackend/
           docker push $REGISTRY/user-service:${{ github.sha }}
       - name: Deploy
         run: |
@@ -33,24 +34,25 @@ jobs:
             --image=$REGISTRY/user-service:${{ github.sha }} \
             --region=$REGION --platform=managed \
             --allow-unauthenticated --port=8000 \
-            --project=$PROJECT_ID
+            --project=$PROJECT_ID \
+            --set-env-vars="ENVIRONMENT=production,DB_HOST=${{ secrets.DB_HOST }},DB_PORT=${{ secrets.DB_PORT }},DB_NAME=${{ secrets.DB_NAME }},DB_USER=${{ secrets.DB_USER }},DB_PASSWORD=${{ secrets.DB_PASSWORD }},DB_SSLMODE=require,REDIS_HOST=${{ secrets.REDIS_HOST }},REDIS_PORT=${{ secrets.REDIS_PORT }},REDIS_PASSWORD=${{ secrets.REDIS_PASSWORD }},REDIS_SSL=true,JWT_SECRET=${{ secrets.JWT_SECRET }}"
 
   deploy-menu-service:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - id: auth
-        uses: google-github-actions/auth@v1
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
-      - uses: google-github-actions/setup-gcloud@v1
+      - uses: google-github-actions/setup-gcloud@v2
       - name: Configure Docker
-        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+        run: gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
       - name: Build & Push
         run: |
           docker build --platform linux/amd64 \
-            -f services/menu-service/Dockerfile \
-            -t $REGISTRY/menu-service:${{ github.sha }} .
+            -f foodappbackend/services/menu-service/Dockerfile \
+            -t $REGISTRY/menu-service:${{ github.sha }} \
+            foodappbackend/
           docker push $REGISTRY/menu-service:${{ github.sha }}
       - name: Deploy
         run: |
@@ -58,24 +60,25 @@ jobs:
             --image=$REGISTRY/menu-service:${{ github.sha }} \
             --region=$REGION --platform=managed \
             --allow-unauthenticated --port=8006 \
-            --project=$PROJECT_ID
+            --project=$PROJECT_ID \
+            --set-env-vars="DB_HOST=${{ secrets.DB_HOST }},DB_PORT=${{ secrets.DB_PORT }},DB_NAME=${{ secrets.DB_NAME }},DB_USER=${{ secrets.DB_USER }},DB_PASSWORD=${{ secrets.DB_PASSWORD }},DB_SSLMODE=require,REDIS_HOST=${{ secrets.REDIS_HOST }},REDIS_PORT=${{ secrets.REDIS_PORT }},REDIS_PASSWORD=${{ secrets.REDIS_PASSWORD }},REDIS_SSL=true"
 
   deploy-cart-service:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - id: auth
-        uses: google-github-actions/auth@v1
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
-      - uses: google-github-actions/setup-gcloud@v1
+      - uses: google-github-actions/setup-gcloud@v2
       - name: Configure Docker
-        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+        run: gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
       - name: Build & Push
         run: |
           docker build --platform linux/amd64 \
-            -f services/cart-service/Dockerfile \
-            -t $REGISTRY/cart-service:${{ github.sha }} .
+            -f foodappbackend/services/cart-service/Dockerfile \
+            -t $REGISTRY/cart-service:${{ github.sha }} \
+            foodappbackend/
           docker push $REGISTRY/cart-service:${{ github.sha }}
       - name: Deploy
         run: |
@@ -83,24 +86,25 @@ jobs:
             --image=$REGISTRY/cart-service:${{ github.sha }} \
             --region=$REGION --platform=managed \
             --allow-unauthenticated --port=8002 \
-            --project=$PROJECT_ID
+            --project=$PROJECT_ID \
+            --set-env-vars="REDIS_HOST=${{ secrets.REDIS_HOST }},REDIS_PORT=${{ secrets.REDIS_PORT }},REDIS_PASSWORD=${{ secrets.REDIS_PASSWORD }},REDIS_SSL=true"
 
   deploy-order-service:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - id: auth
-        uses: google-github-actions/auth@v1
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
-      - uses: google-github-actions/setup-gcloud@v1
+      - uses: google-github-actions/setup-gcloud@v2
       - name: Configure Docker
-        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+        run: gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
       - name: Build & Push
         run: |
           docker build --platform linux/amd64 \
-            -f services/order-service/Dockerfile \
-            -t $REGISTRY/order-service:${{ github.sha }} .
+            -f foodappbackend/services/order-service/Dockerfile \
+            -t $REGISTRY/order-service:${{ github.sha }} \
+            foodappbackend/
           docker push $REGISTRY/order-service:${{ github.sha }}
       - name: Deploy
         run: |
@@ -108,26 +112,25 @@ jobs:
             --image=$REGISTRY/order-service:${{ github.sha }} \
             --region=$REGION --platform=managed \
             --allow-unauthenticated --port=8003 \
-            --add-cloudsql-instances=foodapp-demo-2025:asia-south1:foodapp-db \
-            --set-env-vars="DB_HOST=/cloudsql/foodapp-demo-2025:asia-south1:foodapp-db,DB_PORT=5432,DB_NAME=foodapp,DB_USER=postgres,DB_PASSWORD=FoodAppDb2025,PROJECT_ID=foodapp-demo-2025,ORDER_TOPIC=order-notifications,GRAPH_SERVICE_URL=https://graph-service-r2kti67b4a-el.a.run.app,REDIS_HOST=noted-catfish-36391.upstash.io,REDIS_PORT=6379,REDIS_PASSWORD=AY4nAAIncDEzODU4OTc3NDczMDg0M2ZiYWNiNTVlOTZlNmQ3N2RjMXAxMzYzOTE,REDIS_SSL=true" \
-            --project=$PROJECT_ID
+            --project=$PROJECT_ID \
+            --set-env-vars="DB_HOST=${{ secrets.DB_HOST }},DB_PORT=${{ secrets.DB_PORT }},DB_NAME=${{ secrets.DB_NAME }},DB_USER=${{ secrets.DB_USER }},DB_PASSWORD=${{ secrets.DB_PASSWORD }},DB_SSLMODE=require,REDIS_HOST=${{ secrets.REDIS_HOST }},REDIS_PORT=${{ secrets.REDIS_PORT }},REDIS_PASSWORD=${{ secrets.REDIS_PASSWORD }},REDIS_SSL=true,EVENT_BUS=pubsub,PROJECT_ID=${{ secrets.GCP_PROJECT_ID }},ORDER_TOPIC=${{ secrets.ORDER_TOPIC }}"
 
   deploy-payment-service:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - id: auth
-        uses: google-github-actions/auth@v1
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
-      - uses: google-github-actions/setup-gcloud@v1
+      - uses: google-github-actions/setup-gcloud@v2
       - name: Configure Docker
-        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+        run: gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
       - name: Build & Push
         run: |
           docker build --platform linux/amd64 \
-            -f services/payment-service/Dockerfile \
-            -t $REGISTRY/payment-service:${{ github.sha }} .
+            -f foodappbackend/services/payment-service/Dockerfile \
+            -t $REGISTRY/payment-service:${{ github.sha }} \
+            foodappbackend/
           docker push $REGISTRY/payment-service:${{ github.sha }}
       - name: Deploy
         run: |
@@ -135,24 +138,25 @@ jobs:
             --image=$REGISTRY/payment-service:${{ github.sha }} \
             --region=$REGION --platform=managed \
             --allow-unauthenticated --port=8004 \
-            --project=$PROJECT_ID
+            --project=$PROJECT_ID \
+            --set-env-vars="ENVIRONMENT=production,DB_HOST=${{ secrets.DB_HOST }},DB_PORT=${{ secrets.DB_PORT }},DB_NAME=${{ secrets.DB_NAME }},DB_USER=${{ secrets.DB_USER }},DB_PASSWORD=${{ secrets.DB_PASSWORD }},DB_SSLMODE=require,JWT_SECRET=${{ secrets.JWT_SECRET }},EVENT_BUS=pubsub,PROJECT_ID=${{ secrets.GCP_PROJECT_ID }},PAYMENT_TOPIC=${{ secrets.ORDER_TOPIC }}"
 
   deploy-delivery-service:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - id: auth
-        uses: google-github-actions/auth@v1
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
-      - uses: google-github-actions/setup-gcloud@v1
+      - uses: google-github-actions/setup-gcloud@v2
       - name: Configure Docker
-        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+        run: gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
       - name: Build & Push
         run: |
           docker build --platform linux/amd64 \
-            -f services/delivery-service/Dockerfile \
-            -t $REGISTRY/delivery-service:${{ github.sha }} .
+            -f foodappbackend/services/delivery-service/Dockerfile \
+            -t $REGISTRY/delivery-service:${{ github.sha }} \
+            foodappbackend/
           docker push $REGISTRY/delivery-service:${{ github.sha }}
       - name: Deploy
         run: |
@@ -160,26 +164,25 @@ jobs:
             --image=$REGISTRY/delivery-service:${{ github.sha }} \
             --region=$REGION --platform=managed \
             --allow-unauthenticated --port=8005 \
-            --add-cloudsql-instances=foodapp-demo-2025:asia-south1:foodapp-db \
-            --set-env-vars="DB_HOST=/cloudsql/foodapp-demo-2025:asia-south1:foodapp-db,DB_PORT=5432,DB_NAME=foodapp,DB_USER=postgres,DB_PASSWORD=FoodAppDb2025,PROJECT_ID=foodapp-demo-2025,ORDER_TOPIC=order-notifications,GRAPH_SERVICE_URL=https://graph-service-r2kti67b4a-el.a.run.app,REDIS_HOST=noted-catfish-36391.upstash.io,REDIS_PORT=6379,REDIS_PASSWORD=AY4nAAIncDEzODU4OTc3NDczMDg0M2ZiYWNiNTVlOTZlNmQ3N2RjMXAxMzYzOTE,REDIS_SSL=true" \
-            --project=$PROJECT_ID
+            --project=$PROJECT_ID \
+            --set-env-vars="DB_HOST=${{ secrets.DB_HOST }},DB_PORT=${{ secrets.DB_PORT }},DB_NAME=${{ secrets.DB_NAME }},DB_USER=${{ secrets.DB_USER }},DB_PASSWORD=${{ secrets.DB_PASSWORD }},DB_SSLMODE=require,EVENT_BUS=pubsub,PROJECT_ID=${{ secrets.GCP_PROJECT_ID }},ORDER_TOPIC=${{ secrets.ORDER_TOPIC }}"
 
   deploy-websocket-service:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - id: auth
-        uses: google-github-actions/auth@v1
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
-      - uses: google-github-actions/setup-gcloud@v1
+      - uses: google-github-actions/setup-gcloud@v2
       - name: Configure Docker
-        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+        run: gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
       - name: Build & Push
         run: |
           docker build --platform linux/amd64 \
-            -f services/websocket-service/Dockerfile \
-            -t $REGISTRY/websocket-service:${{ github.sha }} .
+            -f foodappbackend/services/websocket-service/Dockerfile \
+            -t $REGISTRY/websocket-service:${{ github.sha }} \
+            foodappbackend/
           docker push $REGISTRY/websocket-service:${{ github.sha }}
       - name: Deploy
         run: |
@@ -187,107 +190,60 @@ jobs:
             --image=$REGISTRY/websocket-service:${{ github.sha }} \
             --region=$REGION --platform=managed \
             --allow-unauthenticated --port=8007 \
-            --project=$PROJECT_ID
+            --project=$PROJECT_ID \
+            --set-env-vars="EVENT_BUS=pubsub,PROJECT_ID=${{ secrets.GCP_PROJECT_ID }},PUBSUB_SUBSCRIPTION=${{ secrets.PUBSUB_SUBSCRIPTION }}"
 
-
-  deploy-ai-service:
+  deploy-notification-service:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - id: auth
-        uses: google-github-actions/auth@v1
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
-      - uses: google-github-actions/setup-gcloud@v1
+      - uses: google-github-actions/setup-gcloud@v2
       - name: Configure Docker
-        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+        run: gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
       - name: Build & Push
         run: |
           docker build --platform linux/amd64 \
-            -f services/ai-service/Dockerfile \
-            -t $REGISTRY/ai-service:${{ github.sha }} \
-            services/ai-service/
-          docker push $REGISTRY/ai-service:${{ github.sha }}
+            -f foodappbackend/services/notification-service/Dockerfile \
+            -t $REGISTRY/notification-service:${{ github.sha }} \
+            foodappbackend/
+          docker push $REGISTRY/notification-service:${{ github.sha }}
       - name: Deploy
         run: |
-          gcloud run deploy ai-service \
-            --image=$REGISTRY/ai-service:${{ github.sha }} \
+          gcloud run deploy notification-service \
+            --image=$REGISTRY/notification-service:${{ github.sha }} \
             --region=$REGION --platform=managed \
-            --allow-unauthenticated --port=8080 \
-            --set-env-vars="GRAPH_SERVICE_URL=https://graph-service-r2kti67b4a-el.a.run.app,GITHUB_COPILOT_TOKEN=ghu_1691GqEAblagJRB8jcxLRBcrQDOuTq3lJ9bn" \
-            --project=$PROJECT_ID
+            --allow-unauthenticated --port=8008 \
+            --project=$PROJECT_ID \
+            --set-env-vars="EVENT_BUS=pubsub,PROJECT_ID=${{ secrets.GCP_PROJECT_ID }}"
 
-  deploy-booking-service:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      - id: auth
-        uses: google-github-actions/auth@v1
-        with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
-      - uses: google-github-actions/setup-gcloud@v1
-      - name: Configure Docker
-        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
-      - name: Build & Push
-        run: |
-          docker build --platform linux/amd64 \
-            -f services/booking-service/Dockerfile \
-            -t $REGISTRY/booking-service:${{ github.sha }} \
-            services/booking-service/
-          docker push $REGISTRY/booking-service:${{ github.sha }}
-      - name: Deploy
-        run: |
-          gcloud run deploy booking-service \
-            --image=$REGISTRY/booking-service:${{ github.sha }} \
-            --region=$REGION --platform=managed \
-            --allow-unauthenticated --port=8080 \
-            --set-env-vars="REDIS_HOST=noted-catfish-36391.upstash.io,REDIS_PORT=6379,REDIS_PASSWORD=AY4nAAIncDEzODU4OTc3NDczMDg0M2ZiYWNiNTVlOTZlNmQ3N2RjMXAxMzYzOTE,REDIS_SSL=true" \
-            --project=$PROJECT_ID
-
-  deploy-search-service:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      - id: auth
-        uses: google-github-actions/auth@v1
-        with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
-      - uses: google-github-actions/setup-gcloud@v1
-      - name: Configure Docker
-        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
-      - name: Build & Push
-        run: |
-          docker build --platform linux/amd64 \
-            -f services/search-service/Dockerfile \
-            -t $REGISTRY/search-service:${{ github.sha }} \
-            services/search-service/
-          docker push $REGISTRY/search-service:${{ github.sha }}
-      - name: Deploy
-        run: |
-          gcloud run deploy search-service \
-            --image=$REGISTRY/search-service:${{ github.sha }} \
-            --region=$REGION --platform=managed \
-            --allow-unauthenticated --port=8080 \
-            --set-env-vars="ES_URL=https://a362e75c6ff24663a7ca80e8d69d517c.asia-south1.gcp.elastic-cloud.com:443,ES_API_KEY=ZWcyUUJaMEJjalNZcHo1SHJfWDc6YVpBSzhmZ0dLaGFmem94amJPaGRmQQ==,MENU_SERVICE_URL=https://menu-service-r2kti67b4a-el.a.run.app" \
-            --project=$PROJECT_ID
   deploy-nginx-gateway:
     runs-on: ubuntu-latest
-    needs: [deploy-user-service, deploy-menu-service, deploy-cart-service, deploy-order-service, deploy-payment-service, deploy-delivery-service, deploy-websocket-service, deploy-graph-service, deploy-ai-service, deploy-booking-service, deploy-search-service]
+    needs:
+      - deploy-user-service
+      - deploy-menu-service
+      - deploy-cart-service
+      - deploy-order-service
+      - deploy-payment-service
+      - deploy-delivery-service
+      - deploy-websocket-service
+      - deploy-notification-service
     steps:
-      - uses: actions/checkout@v3
-      - id: auth
-        uses: google-github-actions/auth@v1
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
-      - uses: google-github-actions/setup-gcloud@v1
+      - uses: google-github-actions/setup-gcloud@v2
       - name: Configure Docker
-        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
+        run: gcloud auth configure-docker $REGION-docker.pkg.dev --quiet
       - name: Build & Push
         run: |
           docker build --platform linux/amd64 \
-            -f services/nginx-gateway/Dockerfile \
+            -f foodappbackend/services/nginx-gateway/Dockerfile \
             -t $REGISTRY/nginx-gateway:${{ github.sha }} \
-            services/nginx-gateway/
+            foodappbackend/services/nginx-gateway/
           docker push $REGISTRY/nginx-gateway:${{ github.sha }}
       - name: Deploy
         run: |
@@ -295,31 +251,5 @@ jobs:
             --image=$REGISTRY/nginx-gateway:${{ github.sha }} \
             --region=$REGION --platform=managed \
             --allow-unauthenticated --port=8080 \
-            --project=$PROJECT_ID
-
-  deploy-graph-service:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      - id: auth
-        uses: google-github-actions/auth@v1
-        with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
-      - uses: google-github-actions/setup-gcloud@v1
-      - name: Configure Docker
-        run: gcloud auth configure-docker asia-south1-docker.pkg.dev
-      - name: Build & Push
-        run: |
-          docker build --platform linux/amd64 \
-            -f services/graph-service/Dockerfile \
-            -t $REGISTRY/graph-service:${{ github.sha }} \
-            services/graph-service/
-          docker push $REGISTRY/graph-service:${{ github.sha }}
-      - name: Deploy
-        run: |
-          gcloud run deploy graph-service \
-            --image=$REGISTRY/graph-service:${{ github.sha }} \
-            --region=$REGION --platform=managed \
-            --allow-unauthenticated --port=8080 \
-            --set-env-vars="NEO4J_URI=neo4j+s://4069b809.databases.neo4j.io,NEO4J_USERNAME=4069b809,NEO4J_PASSWORD=6AHZOa8UeyhpeJHT3m69oNxEXEzD_aJgJxM32feb01E,NEO4J_DATABASE=4069b809" \
-            --project=$PROJECT_ID
+            --project=$PROJECT_ID \
+            --set-env-vars="DNS_RESOLVER=8.8.8.8,USER_SERVICE_URL=${{ secrets.USER_SERVICE_URL }},MENU_SERVICE_URL=${{ secrets.MENU_SERVICE_URL }},CART_SERVICE_URL=${{ secrets.CART_SERVICE_URL }},ORDER_SERVICE_URL=${{ secrets.ORDER_SERVICE_URL }},PAYMENT_SERVICE_URL=${{ secrets.PAYMENT_SERVICE_URL }},DELIVERY_SERVICE_URL=${{ secrets.DELIVERY_SERVICE_URL }}"

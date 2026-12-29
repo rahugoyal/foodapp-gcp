@@ -1,0 +1,48 @@
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'user-service'
+    args: ['build', '-f', 'services/user-service/Dockerfile', '-t', 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/user-service:latest', '.']
+    waitFor: ['-']
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'menu-service'
+    args: ['build', '-f', 'services/menu-service/Dockerfile', '-t', 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/menu-service:latest', '.']
+    waitFor: ['-']
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'cart-service'
+    args: ['build', '-f', 'services/cart-service/Dockerfile', '-t', 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/cart-service:latest', '.']
+    waitFor: ['-']
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'order-service'
+    args: ['build', '-f', 'services/order-service/Dockerfile', '-t', 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/order-service:latest', '.']
+    waitFor: ['-']
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'payment-service'
+    args: ['build', '-f', 'services/payment-service/Dockerfile', '-t', 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/payment-service:latest', '.']
+    waitFor: ['-']
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'delivery-service'
+    args: ['build', '-f', 'services/delivery-service/Dockerfile', '-t', 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/delivery-service:latest', '.']
+    waitFor: ['-']
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'notification-service'
+    args: ['build', '-f', 'services/notification-service/Dockerfile', '-t', 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/notification-service:latest', '.']
+    waitFor: ['-']
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'websocket-service'
+    args: ['build', '-f', 'services/websocket-service/Dockerfile', '-t', 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/websocket-service:latest', '.']
+    waitFor: ['-']
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'nginx-gateway'
+    args: ['build', '-f', 'services/nginx-gateway/Dockerfile', '-t', 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/nginx-gateway:latest', 'services/nginx-gateway']
+    waitFor: ['-']
+
+images:
+  - 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/user-service:latest'
+  - 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/menu-service:latest'
+  - 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/cart-service:latest'
+  - 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/order-service:latest'
+  - 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/payment-service:latest'
+  - 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/delivery-service:latest'
+  - 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/notification-service:latest'
+  - 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/websocket-service:latest'
+  - 'asia-south1-docker.pkg.dev/$PROJECT_ID/foodapp/nginx-gateway:latest'

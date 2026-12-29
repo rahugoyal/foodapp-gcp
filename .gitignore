@@ -2,18 +2,31 @@
 __pycache__/
 *.pyc
 *.pyo
+.venv/
 venv/
 *.egg-info/
 
-# Environment files (contains secrets!)
+# Environment files & credentials (never commit!)
 .env
-
-# GCP credentials (never push this!)
+**/.env
 *.json
 foodapp-key.json
 
-# Mac
+# IDE / OS
+.idea/
 .DS_Store
 
 # Docker
 *.tar
+
+# Local SQLite databases (checkpoints & HITL approvals)
+*.db
+*.db-wal
+*.db-shm
+
+# Android / Gradle
+foodappfrontend/.gradle/
+foodappfrontend/.kotlin/
+foodappfrontend/build/
+foodappfrontend/app/build/
+foodappfrontend/local.properties
