@@ -10,12 +10,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import traceback
 from database import Base, engine
+from sqlalchemy import text
 from routes import router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    # Safe idempotent migration for existing Postgres databases
+    with engine.begin() as conn:
+        conn.execute(text(
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS "
+            "role VARCHAR(32) NOT NULL DEFAULT 'customer'"
+        ))
     yield
 
 

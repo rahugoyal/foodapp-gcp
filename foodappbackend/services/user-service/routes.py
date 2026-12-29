@@ -176,10 +176,12 @@ def login(request: LoginRequest, db: Session = Depends(get_db)):
             detail="Account is deactivated"
         )
 
-    # Create token
+    # Create token with RBAC role claim
+    user_role = getattr(user, "role", None) or "customer"
     token = create_access_token(
         str(user.user_id),
-        user.email
+        user.email,
+        role=user_role,
     )
 
     # Save session in Redis
@@ -187,7 +189,8 @@ def login(request: LoginRequest, db: Session = Depends(get_db)):
         "user_id": str(user.user_id),
         "name":    user.name,
         "email":   user.email,
-        "phone":   user.phone
+        "phone":   user.phone,
+        "role":    user_role,
     })
 
     return LoginResponse(

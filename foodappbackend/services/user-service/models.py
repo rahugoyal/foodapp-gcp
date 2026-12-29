@@ -12,6 +12,7 @@ class User(Base):
     phone      = Column(String(15), unique=True, nullable=False)
     password   = Column(String(255), nullable=True)
     address    = Column(Text, nullable=True)
+    role       = Column(String(32), nullable=False, default="customer", server_default="customer")
     is_active  = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
