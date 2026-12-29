@@ -2,16 +2,16 @@
 package com.example.foodapp_android.utils
 
 object Constants {
-    // Fixed localhost URLs via `adb reverse` (USB) — never breaks when Wi-Fi IP changes!
-    // Automatically forwarded by ./start_all.sh
+    // Live Google Cloud Run HTTPS URLs (asia-south1, project foodapp-519117)
+    // No `adb reverse` needed anymore!
     const val BASE_URL =
-        "http://127.0.0.1:8081/"
+        "https://nginx-gateway-68376766758.asia-south1.run.app/"
 
     const val WS_URL =
-        "ws://127.0.0.1:8007/ws/"
+        "wss://websocket-service-68376766758.asia-south1.run.app/ws/"
 
     const val AGENT_URL =
-        "http://127.0.0.1:8009/"
+        "https://foodapp-support-agent-68376766758.asia-south1.run.app/"
 
     const val ACCESS_TOKEN_KEY = "access_token"
     const val REFRESH_TOKEN_KEY = "refresh_token"
