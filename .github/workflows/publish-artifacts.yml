@@ -3,6 +3,11 @@ name: Publish Versioned Artifacts & Releases
 on:
   push:
     branches: [ main ]
+    paths:
+      - "foodappbackend/**"
+      - "foodappagents/**"
+      - "foodappfrontend/**"
+      - ".github/workflows/publish-artifacts.yml"
     tags:
       - "v*.*.*"
   workflow_dispatch:
@@ -12,8 +17,30 @@ permissions:
   packages: write
 
 jobs:
+  detect-changes:
+    name: Detect changed components
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.filter.outputs.services }}
+      android: ${{ steps.filter.outputs.android }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            services:
+              - "foodappbackend/**"
+              - "foodappagents/**"
+              - ".github/workflows/publish-artifacts.yml"
+            android:
+              - "foodappfrontend/**"
+              - ".github/workflows/publish-artifacts.yml"
+
   publish-images:
     name: Push ${{ matrix.name }} to GHCR
+    needs: detect-changes
+    if: ${{ needs.detect-changes.outputs.services == 'true' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -97,6 +124,8 @@ jobs:
 
   publish-android-apk:
     name: Build & Publish Versioned Android APK
+    needs: detect-changes
+    if: ${{ needs.detect-changes.outputs.android == 'true' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -38,7 +38,16 @@ ALLOWED_TRANSITIONS = {
 }
 
 
-def _verify_user_access(requested_user_id: str, x_user_id: Optional[str]):
+DELIVERY_STATUSES = {OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED}
+
+
+def _verify_user_access(
+    requested_user_id: str,
+    x_user_id: Optional[str],
+    x_user_role: Optional[str] = None,
+):
+    if x_user_role in {"support_admin", "delivery_partner"}:
+        return
     if x_user_id and x_user_id != requested_user_id:
         raise HTTPException(status_code=403, detail="Forbidden: user mismatch")
 
@@ -122,11 +131,12 @@ def get_order(
     order_id: str,
     db: Session = Depends(get_db),
     x_user_id: Optional[str] = Header(None),
+    x_user_role: Optional[str] = Header(None),
 ):
     order = db.query(Order).filter(Order.order_id == order_id).first()
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
-    _verify_user_access(order.user_id, x_user_id)
+    _verify_user_access(order.user_id, x_user_id, x_user_role)
     return {
         "order_id":         order.order_id,
         "user_id":          order.user_id,
@@ -163,6 +173,8 @@ def update_status(
     request: UpdateOrderStatus,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
+    x_user_id: Optional[str] = Header(None),
+    x_user_role: Optional[str] = Header(None),
 ):
     order = db.query(Order).filter(Order.order_id == request.order_id).first()
     if not order:
@@ -170,6 +182,25 @@ def update_status(
 
     old_status = order.status if isinstance(order.status, OrderStatus) else OrderStatus(order.status)
     new_status = request.status
+
+    # Strict RBAC enforcement
+    role = (x_user_role or "customer").lower()
+    if role == "support_admin":
+        pass
+    elif role == "delivery_partner":
+        if new_status not in DELIVERY_STATUSES:
+            raise HTTPException(
+                status_code=403,
+                detail="Delivery partners may only set OUT_FOR_DELIVERY or DELIVERED",
+            )
+    else:
+        if x_user_id and x_user_id != order.user_id:
+            raise HTTPException(status_code=403, detail="Forbidden: cannot modify another user's order")
+        if new_status != OrderStatus.CANCELLED:
+            raise HTTPException(
+                status_code=403,
+                detail="Customers may only cancel their own order",
+            )
 
     if new_status not in ALLOWED_TRANSITIONS.get(old_status, set()):
         raise HTTPException(

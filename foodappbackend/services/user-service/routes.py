@@ -299,4 +299,5 @@ def verify_token_endpoint(
     r = Response(status_code=200)
     r.headers["X-User-ID"] = payload["user_id"]
     r.headers["X-User-Email"] = payload["email"]
+    r.headers["X-User-Role"] = payload.get("role", "customer")
     return r

@@ -18,7 +18,7 @@ from app.agents.policy_faq_responder import answer_policy_faq_fast
 from app.agents.conversation_responder import answer_conversation_fast
 from app.api.schemas import ChatRequest, ChatResponse
 from app.cache.faq_cache import get_faq_cache
-from app.core.auth import AuthUser, get_current_user
+from app.core.auth import AuthUser, decode_token, get_current_user
 from app.core.chat_history import append_chat_message, get_chat_history
 from app.core.config import get_settings
 from app.core.logging import get_logger, set_request_context
@@ -878,11 +878,22 @@ async def chat_stream(
     )
 
 
-def _require_admin(x_admin_key: str | None = Header(None)) -> str:
+def _require_admin(
+    authorization: str | None = Header(None),
+    x_admin_key: str | None = Header(None),
+) -> str:
+    """Authorize support_admin via verified JWT Bearer token (preferred) or legacy X-Admin-Key."""
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+        user = decode_token(token)
+        if user.role != "support_admin":
+            raise HTTPException(status_code=403, detail="Requires support_admin role")
+        return user.email or user.user_id
+
     settings = get_settings()
-    if not x_admin_key or x_admin_key != settings.admin_api_key:
-        raise HTTPException(status_code=403, detail="Admin access required")
-    return "support_admin"
+    if x_admin_key and x_admin_key == settings.admin_api_key:
+        return "support_admin"
+    raise HTTPException(status_code=403, detail="Admin access required")
 
 
 @router.get("/agent/approvals")

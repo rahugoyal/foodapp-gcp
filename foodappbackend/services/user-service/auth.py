@@ -1,6 +1,6 @@
 import os
 import bcrypt
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from jose import JWTError, jwt
 
@@ -41,7 +41,7 @@ def create_access_token(user_id: str, email: str, role: str = "customer") -> str
         "user_id": str(user_id),
         "email":   email,
         "role":    safe_role,
-        "exp":     datetime.utcnow() + timedelta(hours=JWT_EXPIRY)
+        "exp":     datetime.now(timezone.utc) + timedelta(hours=JWT_EXPIRY)
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 

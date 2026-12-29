@@ -11,7 +11,8 @@ if str(ROOT_DIR) not in sys.path:
 import os
 import json
 import uuid
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from typing import Optional
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from dotenv import load_dotenv
@@ -42,6 +43,17 @@ def publish_event(data: dict):
         print(f"[EVENT:{EVENT_BUS}] {ORDER_TOPIC}: {json.dumps(data)}")
 
 
+STAFF_ROLES = {"delivery_partner", "support_admin"}
+
+
+def _require_staff(x_user_role: Optional[str]):
+    if (x_user_role or "customer").lower() not in STAFF_ROLES:
+        raise HTTPException(
+            status_code=403,
+            detail="Forbidden: requires delivery_partner or support_admin role",
+        )
+
+
 def get_user_id_for_order(order_id: str, db: Session) -> str:
     """Get user_id from orders table"""
     try:
@@ -60,8 +72,10 @@ def assign_delivery(
     req: AssignDeliveryRequest,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
+    x_user_role: Optional[str] = Header(None),
 ):
     """Assign an available delivery agent to an order atomically"""
+    _require_staff(x_user_role)
 
     existing = db.query(Delivery).filter(
         Delivery.order_id == req.order_id
@@ -118,8 +132,10 @@ def update_status(
     req: UpdateStatusRequest,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
+    x_user_role: Optional[str] = Header(None),
 ):
     """Update delivery status"""
+    _require_staff(x_user_role)
 
     delivery = db.query(Delivery).filter(
         Delivery.delivery_id == req.delivery_id
@@ -165,8 +181,13 @@ def update_status(
 
 
 @router.put("/delivery/location")
-def update_location(req: UpdateLocationRequest, db: Session = Depends(get_db)):
+def update_location(
+    req: UpdateLocationRequest,
+    db: Session = Depends(get_db),
+    x_user_role: Optional[str] = Header(None),
+):
     """Update delivery agent current location"""
+    _require_staff(x_user_role)
 
     delivery = db.query(Delivery).filter(
         Delivery.delivery_id == req.delivery_id
@@ -188,8 +209,17 @@ def update_location(req: UpdateLocationRequest, db: Session = Depends(get_db)):
 
 
 @router.get("/delivery/order/{order_id}")
-def get_delivery_by_order(order_id: str, db: Session = Depends(get_db)):
+def get_delivery_by_order(
+    order_id: str,
+    db: Session = Depends(get_db),
+    x_user_id: Optional[str] = Header(None),
+    x_user_role: Optional[str] = Header(None),
+):
     """Get delivery details for an order"""
+    if (x_user_role or "customer").lower() not in STAFF_ROLES:
+        owner_id = get_user_id_for_order(order_id, db)
+        if x_user_id and owner_id and x_user_id != owner_id:
+            raise HTTPException(status_code=403, detail="Forbidden: not your order")
 
     delivery = db.query(Delivery).filter(
         Delivery.order_id == order_id
@@ -216,8 +246,12 @@ def get_delivery_by_order(order_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/delivery/agents")
-def get_agents(db: Session = Depends(get_db)):
+def get_agents(
+    db: Session = Depends(get_db),
+    x_user_role: Optional[str] = Header(None),
+):
     """Get all delivery agents and their availability"""
+    _require_staff(x_user_role)
 
     agents = db.query(DeliveryAgent).all()
     return {
