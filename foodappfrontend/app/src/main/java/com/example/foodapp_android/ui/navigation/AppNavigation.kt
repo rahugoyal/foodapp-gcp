@@ -20,6 +20,7 @@ import com.example.foodapp_android.ui.screens.profile.PreferencesScreen
 import com.example.foodapp_android.ui.screens.profile.ProfileScreen
 import com.example.foodapp_android.ui.screens.booking.TableBookingScreen
 import com.example.foodapp_android.ui.screens.restaurant.RestaurantsScreen
+import com.example.foodapp_android.ui.screens.rewards.RewardsScreen
 import com.example.foodapp_android.ui.screens.support.SupportChatScreen
 
 object Routes {
@@ -38,6 +39,7 @@ object Routes {
     const val ADMIN              = "admin"
     const val PREFERENCES        = "preferences"
     const val RESTAURANTS        = "restaurants"
+    const val REWARDS            = "rewards"
     const val BOOKING            = "booking/{restaurantId}"
     fun booking(restaurantId: String) = "booking/$restaurantId"
 
@@ -191,7 +193,16 @@ fun AppNavigation(
                 },
                 onNavigateToPreferences = {
                     navController.navigate(Routes.PREFERENCES)
+                },
+                onNavigateToRewards = {
+                    navController.navigate(Routes.REWARDS)
                 }
+            )
+        }
+
+        composable(Routes.REWARDS) {
+            RewardsScreen(
+                onBack = { navController.popBackStack() }
             )
         }
 

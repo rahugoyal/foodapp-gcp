@@ -17,13 +17,13 @@ from fastapi import APIRouter, Depends, HTTPException, Header
 from sqlalchemy.orm import Session
 from typing import Optional
 from database import get_db
-from models import User, UserPreference
+from models import User, UserPreference, LoyaltyAccount, LoyaltyTransaction
 from schemas import (
     RegisterRequest, LoginRequest,
     UpdateProfileRequest, UserResponse,
     LoginResponse, MessageResponse,
     UserPreferenceRequest, UserPreferenceResponse,
-    FcmTokenRequest,
+    FcmTokenRequest, EarnPointsRequest, RedeemPointsRequest,
 )
 from auth import (
     hash_password, verify_password,
@@ -377,3 +377,124 @@ def save_fcm_token(
     current_user.fcm_token = token
     db.commit()
     return MessageResponse(message="Push notification token saved.", success=True)
+
+
+# ─────────────────────────────────────────
+# ROUTE 11–13: Rewards & Loyalty Points
+# GET /users/rewards | POST earn | POST redeem
+# ─────────────────────────────────────────
+
+def _compute_tier(lifetime: int) -> str:
+    if lifetime >= 1500:
+        return "GOLD"
+    if lifetime >= 500:
+        return "SILVER"
+    return "BRONZE"
+
+
+def _get_or_create_loyalty(db: Session, user_id: str) -> LoyaltyAccount:
+    acct = db.query(LoyaltyAccount).filter(LoyaltyAccount.user_id == user_id).first()
+    if not acct:
+        acct = LoyaltyAccount(
+            user_id=user_id,
+            points_balance=50,
+            lifetime_points=50,
+            tier="BRONZE",
+        )
+        db.add(acct)
+        db.add(LoyaltyTransaction(
+            user_id=user_id,
+            points_delta=50,
+            reason="Welcome bonus points!",
+        ))
+        db.commit()
+        db.refresh(acct)
+    return acct
+
+
+@router.get("/users/rewards")
+def get_rewards(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    uid = str(current_user.user_id)
+    acct = _get_or_create_loyalty(db, uid)
+    txs = db.query(LoyaltyTransaction).filter(
+        LoyaltyTransaction.user_id == uid
+    ).order_by(LoyaltyTransaction.created_at.desc()).limit(15).all()
+    next_target = 500 if acct.tier == "BRONZE" else (1500 if acct.tier == "SILVER" else 1500)
+    return {
+        "user_id": uid,
+        "points_balance": acct.points_balance,
+        "lifetime_points": acct.lifetime_points,
+        "tier": acct.tier,
+        "next_tier_target": next_target,
+        "transactions": [
+            {
+                "tx_id": t.tx_id,
+                "points_delta": t.points_delta,
+                "reason": t.reason,
+                "order_id": t.order_id,
+                "created_at": str(t.created_at),
+            }
+            for t in txs
+        ],
+    }
+
+
+@router.post("/users/rewards/earn")
+def earn_rewards(
+    request: EarnPointsRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if request.order_amount <= 0:
+        raise HTTPException(status_code=400, detail="Order amount must be positive")
+    earned = max(1, int(request.order_amount // 10))  # 10 pts per ₹100
+    uid = str(current_user.user_id)
+    acct = _get_or_create_loyalty(db, uid)
+    acct.points_balance += earned
+    acct.lifetime_points += earned
+    acct.tier = _compute_tier(acct.lifetime_points)
+    db.add(LoyaltyTransaction(
+        user_id=uid,
+        points_delta=earned,
+        reason=f"Earned on order ₹{request.order_amount:.0f}",
+        order_id=request.order_id,
+    ))
+    db.commit()
+    return {
+        "earned": earned,
+        "points_balance": acct.points_balance,
+        "tier": acct.tier,
+    }
+
+
+@router.post("/users/rewards/redeem")
+def redeem_rewards(
+    request: RedeemPointsRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if request.points < 50:
+        raise HTTPException(status_code=400, detail="Minimum 50 points required to redeem")
+    uid = str(current_user.user_id)
+    acct = _get_or_create_loyalty(db, uid)
+    if acct.points_balance < request.points:
+        raise HTTPException(status_code=400, detail=f"Insufficient points (balance: {acct.points_balance})")
+    import uuid as _uuid
+    coupon = f"REWARD-{_uuid.uuid4().hex[:6].upper()}"
+    acct.points_balance -= request.points
+    db.add(LoyaltyTransaction(
+        user_id=uid,
+        points_delta=-request.points,
+        reason=f"Redeemed for ₹{request.points} off coupon {coupon}",
+    ))
+    db.commit()
+    return {
+        "redeemed": request.points,
+        "discount_inr": request.points,
+        "coupon_code": coupon,
+        "points_balance": acct.points_balance,
+        "message": f"Use code {coupon} for ₹{request.points} off your next order!",
+    }
