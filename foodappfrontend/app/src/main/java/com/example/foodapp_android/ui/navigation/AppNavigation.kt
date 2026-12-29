@@ -6,6 +6,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.foodapp_android.ui.screens.admin.AdminDashboardScreen
 import com.example.foodapp_android.ui.screens.auth.LoginScreen
 import com.example.foodapp_android.ui.screens.auth.RegisterScreen
 import com.example.foodapp_android.ui.screens.cart.CartScreen
@@ -31,6 +32,7 @@ object Routes {
     const val DELIVERY_DASHBOARD = "delivery_dashboard"
     const val DELIVERY_ORDER     = "delivery_order"
     const val SUPPORT            = "support"
+    const val ADMIN              = "admin"
 
     fun orderTracking(orderId: String) = "order_tracking/$orderId"
     fun payment(orderId: String, totalAmount: Double) = "payment/$orderId/$totalAmount"
@@ -156,7 +158,16 @@ fun AppNavigation(
                 },
                 onNavigateToSupport = {
                     navController.navigate(Routes.SUPPORT)
+                },
+                onNavigateToAdmin = {
+                    navController.navigate(Routes.ADMIN)
                 }
+            )
+        }
+
+        composable(Routes.ADMIN) {
+            AdminDashboardScreen(
+                onBack = { navController.popBackStack() }
             )
         }
 
