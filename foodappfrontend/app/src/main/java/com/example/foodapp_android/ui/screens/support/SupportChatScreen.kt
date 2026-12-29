@@ -13,7 +13,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -29,10 +31,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.foodapp_android.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,17 +64,55 @@ fun SupportChatScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Help & Support", fontWeight = FontWeight.Bold) },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(CoralContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("✨", fontSize = 16.sp)
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                "FoodApp AI Support",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(VegGreen)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    "Online • Instant help",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = VegGreen
+                                )
+                            }
+                        }
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
             )
         },
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             Surface(
                 tonalElevation = 3.dp,
+                color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
@@ -79,17 +121,44 @@ fun SupportChatScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     if (uiState.awaitingApproval) {
                         Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            color = AmberContainer,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text(
-                                text = "Awaiting human support approval. Our team will review your request shortly.",
+                                text = "⏳ Awaiting human support approval. Our team will review your request shortly.",
                                 fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                color = OnAmberContainer,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+
+                    // Quick prompt chips (matches Coral Feast Stitch design)
+                    val quickPrompts = listOf(
+                        "Where is my order?",
+                        "Order my usual",
+                        "Refund policy",
+                        "Show my cart"
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        quickPrompts.forEach { prompt ->
+                            AssistChip(
+                                onClick = {
+                                    if (!uiState.isLoading) {
+                                        viewModel.sendMessage(prompt)
+                                    }
+                                },
+                                label = { Text(prompt, style = MaterialTheme.typography.labelMedium) },
+                                shape = RoundedCornerShape(999.dp)
                             )
                         }
                     }
@@ -115,7 +184,11 @@ fun SupportChatScreen(
                             onClick = {
                                 viewModel.sendMessage(inputText)
                                 inputText = ""
-                            }
+                            },
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = CoralPrimary,
+                                contentColor = Color.White
+                            )
                         ) {
                             Icon(Icons.Filled.Send, contentDescription = "Send")
                         }

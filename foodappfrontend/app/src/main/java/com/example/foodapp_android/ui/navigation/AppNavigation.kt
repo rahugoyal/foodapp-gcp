@@ -6,6 +6,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.foodapp_android.ui.screens.admin.AdminDashboardScreen
 import com.example.foodapp_android.ui.screens.auth.LoginScreen
 import com.example.foodapp_android.ui.screens.auth.RegisterScreen
 import com.example.foodapp_android.ui.screens.cart.CartScreen
@@ -15,6 +16,7 @@ import com.example.foodapp_android.ui.screens.menu.MenuScreen
 import com.example.foodapp_android.ui.screens.order.OrderScreen
 import com.example.foodapp_android.ui.screens.order.OrderTrackingScreen
 import com.example.foodapp_android.ui.screens.payment.PaymentScreen
+import com.example.foodapp_android.ui.screens.profile.PreferencesScreen
 import com.example.foodapp_android.ui.screens.profile.ProfileScreen
 import com.example.foodapp_android.ui.screens.support.SupportChatScreen
 
@@ -31,6 +33,8 @@ object Routes {
     const val DELIVERY_DASHBOARD = "delivery_dashboard"
     const val DELIVERY_ORDER     = "delivery_order"
     const val SUPPORT            = "support"
+    const val ADMIN              = "admin"
+    const val PREFERENCES        = "preferences"
 
     fun orderTracking(orderId: String) = "order_tracking/$orderId"
     fun payment(orderId: String, totalAmount: Double) = "payment/$orderId/$totalAmount"
@@ -156,7 +160,25 @@ fun AppNavigation(
                 },
                 onNavigateToSupport = {
                     navController.navigate(Routes.SUPPORT)
+                },
+                onNavigateToAdmin = {
+                    navController.navigate(Routes.ADMIN)
+                },
+                onNavigateToPreferences = {
+                    navController.navigate(Routes.PREFERENCES)
                 }
+            )
+        }
+
+        composable(Routes.PREFERENCES) {
+            PreferencesScreen(
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Routes.ADMIN) {
+            AdminDashboardScreen(
+                onBack = { navController.popBackStack() }
             )
         }
 

@@ -199,7 +199,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.0-b${{ steps.apk_meta.outputs.version_code }}
-          name: FoodApp Build #${{ steps.apk_meta.outputs.version_code }} (${{ steps.apk_meta.outputs.version }})
+          name: "FoodApp Build #${{ steps.apk_meta.outputs.version_code }} (${{ steps.apk_meta.outputs.version }})"
           generate_release_notes: true
           prerelease: true
           files: ${{ steps.apk_meta.outputs.apk_file }}

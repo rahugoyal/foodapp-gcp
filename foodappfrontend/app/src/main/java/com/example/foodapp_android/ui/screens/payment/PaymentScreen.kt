@@ -11,10 +11,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.foodapp_android.ui.components.FoodAppCard
+import com.example.foodapp_android.ui.components.PrimaryActionButton
+import com.example.foodapp_android.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,11 +30,8 @@ fun PaymentScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    // Navigate on success
     LaunchedEffect(uiState.paymentSuccess) {
-        if (uiState.paymentSuccess) {
-            onPaymentSuccess(orderId)
-        }
+        if (uiState.paymentSuccess) onPaymentSuccess(orderId)
     }
 
     Scaffold(
@@ -42,152 +42,72 @@ fun PaymentScreen(
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
-        }
+        },
+        containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
                 .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // Order summary card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
+            FoodAppCard {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp)
+                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "Order Summary",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Order ID",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "#${orderId.takeLast(8)}",
-                            fontWeight = FontWeight.Medium
-                        )
+                    Text("Order Summary", style = MaterialTheme.typography.headlineMedium)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Order ID", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("#${orderId.takeLast(8).uppercase()}", fontWeight = FontWeight.SemiBold)
                     }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    HorizontalDivider()
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Total Amount",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
-                        Text(
-                            text = "₹$totalAmount",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Amount Payable", style = MaterialTheme.typography.titleLarge)
+                        Text("₹$totalAmount", style = MaterialTheme.typography.headlineMedium, color = CoralPrimary)
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // SUCCESS state
             when (uiState.currentStep) {
                 PaymentStep.SUCCESS -> {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
+                    Surface(
+                        color = VegGreenContainer,
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(24.dp),
+                            modifier = Modifier.padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(
-                                Icons.Filled.CheckCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(64.dp)
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "Payment Successful! 🎉",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Redirecting to order tracking...",
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
+                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = VegGreen, modifier = Modifier.size(64.dp))
+                            Spacer(Modifier.height(10.dp))
+                            Text("Payment Successful!", style = MaterialTheme.typography.headlineMedium, color = VegGreen)
+                            Spacer(Modifier.height(4.dp))
+                            Text("Redirecting to live tracking...", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
 
                 PaymentStep.FAILED -> {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
+                    Surface(
+                        color = NonVegRedContainer,
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        )
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(24.dp),
+                            modifier = Modifier.padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(
-                                Icons.Filled.Error,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(64.dp)
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "Payment Failed",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            Text(
-                                text = uiState.errorMessage ?: "Something went wrong",
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
+                            Icon(Icons.Filled.Error, contentDescription = null, tint = NonVegRed, modifier = Modifier.size(64.dp))
+                            Spacer(Modifier.height(10.dp))
+                            Text("Payment Failed", style = MaterialTheme.typography.headlineMedium, color = NonVegRed)
+                            Spacer(Modifier.height(4.dp))
+                            Text(uiState.errorMessage ?: "Something went wrong", color = NonVegRed)
                         }
                     }
                 }
@@ -197,54 +117,25 @@ fun PaymentScreen(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // Bottom buttons
             when (uiState.currentStep) {
-                PaymentStep.CONFIRM -> {
-                    Button(
-                        onClick = {
-                            viewModel.processPayment(orderId, totalAmount)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                    ) {
-                        Text(
-                            text = "Confirm & Pay ₹$totalAmount",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+                PaymentStep.CONFIRM -> PrimaryActionButton(
+                    text = "Confirm & Pay ₹$totalAmount",
+                    onClick = { viewModel.processPayment(orderId, totalAmount) }
+                )
 
-                PaymentStep.PROCESSING -> {
-                    Button(
-                        onClick = {},
-                        enabled = false,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text("Processing Payment...")
-                    }
-                }
+                PaymentStep.PROCESSING -> PrimaryActionButton(
+                    text = "Processing Payment...",
+                    onClick = {},
+                    loading = true
+                )
 
-                PaymentStep.FAILED -> {
-                    Button(
-                        onClick = { viewModel.retry() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error
-                        )
-                    ) {
-                        Text("Try Again", fontSize = 16.sp)
-                    }
+                PaymentStep.FAILED -> Button(
+                    onClick = { viewModel.retry() },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = NonVegRed, contentColor = Color.White)
+                ) {
+                    Text("Try Again", fontWeight = FontWeight.Bold)
                 }
 
                 else -> {}
