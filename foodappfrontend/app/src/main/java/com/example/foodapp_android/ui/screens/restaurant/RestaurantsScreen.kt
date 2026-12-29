@@ -1,5 +1,6 @@
 package com.example.foodapp_android.ui.screens.restaurant
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -133,7 +134,7 @@ fun RestaurantsScreen(
 
 @Composable
 private fun RestaurantCard(r: RestaurantItem, onClick: () -> Unit) {
-    FoodAppCard {
+    FoodAppCard(modifier = Modifier.clickable { onClick() }) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             if (r.imageUrl.isNotBlank()) {
                 AsyncImage(
@@ -168,11 +169,22 @@ private fun RestaurantCard(r: RestaurantItem, onClick: () -> Unit) {
                 Text(r.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             }
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatusPill("⏱ ${r.deliveryTime} min", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
-                if (r.address.isNotBlank()) {
-                    StatusPill(r.address.substringBefore(","), CoralContainer, CoralPrimary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatusPill("⏱ ${r.deliveryTime} min", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (r.address.isNotBlank()) {
+                        StatusPill(r.address.substringBefore(","), CoralContainer, CoralPrimary)
+                    }
                 }
+                Text(
+                    text = "Book Table →",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = CoralPrimary
+                )
             }
         }
     }

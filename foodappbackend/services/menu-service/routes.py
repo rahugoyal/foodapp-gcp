@@ -8,12 +8,14 @@ if str(SERVICE_DIR) not in sys.path:
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(1, str(ROOT_DIR))
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+import uuid as uuid_lib
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from uuid import UUID
 
 from database import get_db
-from models import MenuCategory, MenuItem, Restaurant
+from models import MenuCategory, MenuItem, Restaurant, TableBooking
 from schemas import AddItemRequest, UpdateItemRequest
 
 router = APIRouter()
@@ -298,3 +300,168 @@ def get_restaurant_items(restaurant_id: str, db: Session = Depends(get_db)):
             for i in items
         ],
     }
+
+
+# ─── Table Booking Endpoints (with Redis distributed lock) ──────
+
+DEFAULT_SLOTS = ["12:30", "13:30", "14:30", "18:30", "19:30", "20:30", "21:30"]
+
+
+class CreateBookingRequest(BaseModel):
+    restaurant_id: str
+    booking_date: str = Field(..., min_length=8, max_length=20)
+    time_slot: str
+    party_size: int = Field(2, ge=1, le=12)
+    guest_name: str = Field("Guest", min_length=1, max_length=120)
+
+
+def _acquire_booking_lock(lock_key: str, owner: str, ttl_seconds: int = 10) -> bool:
+    """Atomic Redis SET NX EX lock prevents double-booking the same table slot."""
+    try:
+        from shared.utils.redis_client import get_redis_client
+        client = get_redis_client()
+        if client is None:
+            return True  # Fallback cleanly if Redis unavailable in local test
+        return bool(client.set(lock_key, owner, nx=True, ex=ttl_seconds))
+    except Exception:
+        return True
+
+
+def _release_booking_lock(lock_key: str) -> None:
+    try:
+        from shared.utils.redis_client import get_redis_client
+        client = get_redis_client()
+        if client is not None:
+            client.delete(lock_key)
+    except Exception:
+        pass
+
+
+@router.get("/menu/bookings/slots")
+def get_table_slots(
+    restaurant_id: str = Query(...),
+    date: str = Query(..., description="YYYY-MM-DD"),
+    db: Session = Depends(get_db),
+):
+    r = db.query(Restaurant).filter(Restaurant.restaurant_id == restaurant_id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="Restaurant not found")
+
+    booked = {
+        row.time_slot
+        for row in db.query(TableBooking).filter(
+            TableBooking.restaurant_id == restaurant_id,
+            TableBooking.booking_date == date,
+            TableBooking.status == "CONFIRMED",
+        ).all()
+    }
+    return {
+        "restaurant_id": restaurant_id,
+        "restaurant_name": r.name,
+        "date": date,
+        "slots": [
+            {"time_slot": s, "available": s not in booked}
+            for s in DEFAULT_SLOTS
+        ],
+    }
+
+
+@router.post("/menu/bookings", status_code=201)
+def create_booking(
+    req: CreateBookingRequest,
+    db: Session = Depends(get_db),
+    x_user_id: str | None = Header(None),
+):
+    user_id = x_user_id or "guest"
+    if req.time_slot not in DEFAULT_SLOTS:
+        raise HTTPException(status_code=400, detail=f"Invalid slot. Choose from {DEFAULT_SLOTS}")
+
+    r = db.query(Restaurant).filter(Restaurant.restaurant_id == req.restaurant_id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="Restaurant not found")
+
+    lock_key = f"booking_lock:{req.restaurant_id}:{req.booking_date}:{req.time_slot}"
+    if not _acquire_booking_lock(lock_key, user_id):
+        raise HTTPException(status_code=409, detail="Slot is currently being booked. Please retry.")
+
+    try:
+        existing = db.query(TableBooking).filter(
+            TableBooking.restaurant_id == req.restaurant_id,
+            TableBooking.booking_date == req.booking_date,
+            TableBooking.time_slot == req.time_slot,
+            TableBooking.status == "CONFIRMED",
+        ).first()
+        if existing:
+            raise HTTPException(status_code=409, detail="Sorry, this time slot is already booked.")
+
+        booking_id = f"BKG-{uuid_lib.uuid4().hex[:8].upper()}"
+        booking = TableBooking(
+            booking_id=booking_id,
+            restaurant_id=req.restaurant_id,
+            user_id=user_id,
+            guest_name=req.guest_name.strip(),
+            booking_date=req.booking_date,
+            time_slot=req.time_slot,
+            party_size=req.party_size,
+            status="CONFIRMED",
+        )
+        db.add(booking)
+        db.commit()
+        db.refresh(booking)
+        return {
+            "booking_id": booking.booking_id,
+            "restaurant_id": booking.restaurant_id,
+            "restaurant_name": r.name,
+            "booking_date": booking.booking_date,
+            "time_slot": booking.time_slot,
+            "party_size": booking.party_size,
+            "status": booking.status,
+            "message": f"Table reserved at {r.name} for {booking.party_size} on {booking.booking_date} at {booking.time_slot}!",
+        }
+    finally:
+        _release_booking_lock(lock_key)
+
+
+@router.get("/menu/bookings/me")
+def list_my_bookings(
+    db: Session = Depends(get_db),
+    x_user_id: str | None = Header(None),
+):
+    if not x_user_id:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    rows = db.query(TableBooking).filter(
+        TableBooking.user_id == x_user_id
+    ).order_by(TableBooking.created_at.desc()).all()
+    rest_names = {r.restaurant_id: r.name for r in db.query(Restaurant).all()}
+    return {
+        "count": len(rows),
+        "bookings": [
+            {
+                "booking_id": b.booking_id,
+                "restaurant_id": b.restaurant_id,
+                "restaurant_name": rest_names.get(b.restaurant_id, b.restaurant_id),
+                "guest_name": b.guest_name,
+                "booking_date": b.booking_date,
+                "time_slot": b.time_slot,
+                "party_size": b.party_size,
+                "status": b.status,
+            }
+            for b in rows
+        ],
+    }
+
+
+@router.delete("/menu/bookings/{booking_id}")
+def cancel_booking(
+    booking_id: str,
+    db: Session = Depends(get_db),
+    x_user_id: str | None = Header(None),
+):
+    b = db.query(TableBooking).filter(TableBooking.booking_id == booking_id).first()
+    if not b:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    if x_user_id and b.user_id != x_user_id:
+        raise HTTPException(status_code=403, detail="Forbidden: not your booking")
+    b.status = "CANCELLED"
+    db.commit()
+    return {"booking_id": booking_id, "status": "CANCELLED", "message": "Table booking cancelled."}

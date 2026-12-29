@@ -18,6 +18,7 @@ import com.example.foodapp_android.ui.screens.order.OrderTrackingScreen
 import com.example.foodapp_android.ui.screens.payment.PaymentScreen
 import com.example.foodapp_android.ui.screens.profile.PreferencesScreen
 import com.example.foodapp_android.ui.screens.profile.ProfileScreen
+import com.example.foodapp_android.ui.screens.booking.TableBookingScreen
 import com.example.foodapp_android.ui.screens.restaurant.RestaurantsScreen
 import com.example.foodapp_android.ui.screens.support.SupportChatScreen
 
@@ -37,6 +38,8 @@ object Routes {
     const val ADMIN              = "admin"
     const val PREFERENCES        = "preferences"
     const val RESTAURANTS        = "restaurants"
+    const val BOOKING            = "booking/{restaurantId}"
+    fun booking(restaurantId: String) = "booking/$restaurantId"
 
     fun orderTracking(orderId: String) = "order_tracking/$orderId"
     fun payment(orderId: String, totalAmount: Double) = "payment/$orderId/$totalAmount"
@@ -95,6 +98,17 @@ fun AppNavigation(
 
         composable(Routes.RESTAURANTS) {
             RestaurantsScreen(
+                onBack = { navController.popBackStack() },
+                onSelectRestaurant = { restaurantId ->
+                    navController.navigate(Routes.booking(restaurantId))
+                }
+            )
+        }
+
+        composable(Routes.BOOKING) { backStackEntry ->
+            val restaurantId = backStackEntry.arguments?.getString("restaurantId") ?: "RST-001"
+            TableBookingScreen(
+                restaurantId = restaurantId,
                 onBack = { navController.popBackStack() }
             )
         }

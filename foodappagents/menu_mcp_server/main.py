@@ -114,6 +114,14 @@ async def get_restaurant_menu(restaurant_id: str) -> dict[str, Any]:
 
 
 @mcp.tool()
+async def get_table_slots(restaurant_id: str, date: str) -> dict[str, Any]:
+    """Check available dining table booking slots for a restaurant on a date (YYYY-MM-DD)."""
+    return await _get_json(
+        f"/api/menu/bookings/slots?restaurant_id={quote(restaurant_id.strip())}&date={quote(date.strip())}"
+    )
+
+
+@mcp.tool()
 async def get_nutrition_info(dish_name: str) -> dict[str, Any]:
     """
     Placeholder upcoming nutrition & allergen tool served over MCP.
