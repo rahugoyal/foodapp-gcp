@@ -1,8 +1,10 @@
-name: Publish Free Artifacts (GHCR)
+name: Publish Versioned Artifacts & Releases
 
 on:
   push:
     branches: [ main ]
+    tags:
+      - "v*.*.*"
   workflow_dispatch:
 
 permissions:
@@ -56,13 +58,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Compute lowercase GHCR image name
+      - name: Compute versioned GHCR tags
         id: meta
         run: |
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
           echo "image=ghcr.io/${OWNER}/foodapp-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
           echo "sha_tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            echo "version_tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+            echo "is_release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "version_tag=" >> "$GITHUB_OUTPUT"
+            echo "is_release=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: docker/setup-buildx-action@v3
 
@@ -82,45 +91,73 @@ jobs:
           tags: |
             ${{ steps.meta.outputs.image }}:latest
             ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.sha_tag }}
+            ${{ steps.meta.outputs.is_release == 'true' && format('{0}:{1}', steps.meta.outputs.image, steps.meta.outputs.version_tag) || '' }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
   publish-android-apk:
-    name: Build & Publish Android APK (GitHub Release)
+    name: Build & Publish Versioned Android APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - uses: gradle/actions/setup-gradle@v4
+
       - name: Make gradlew executable
         run: chmod +x foodappfrontend/gradlew
+
       - name: Build Debug APK
         working-directory: foodappfrontend
         run: ./gradlew --no-daemon assembleDebug
-      - name: Copy APK with short SHA name
+
+      - name: Compute APK version and filename
         id: apk_meta
         run: |
           SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
-          APK_FILE="foodapp-debug-${SHORT_SHA}.apk"
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VERSION="${{ github.ref_name }}"
+            APK_FILE="foodapp-${VERSION}-debug.apk"
+            IS_TAG="true"
+          else
+            VERSION="nightly-${SHORT_SHA}"
+            APK_FILE="foodapp-${VERSION}-debug.apk"
+            IS_TAG="false"
+          fi
           cp foodappfrontend/app/build/outputs/apk/debug/app-debug.apk "${APK_FILE}"
-          cp foodappfrontend/app/build/outputs/apk/debug/app-debug.apk "foodapp-debug-latest.apk"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "apk_file=${APK_FILE}" >> "$GITHUB_OUTPUT"
+          echo "is_tag=${IS_TAG}" >> "$GITHUB_OUTPUT"
+
       - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: foodapp-debug-apk
-          path: foodapp-debug-latest.apk
+          name: foodapp-${{ steps.apk_meta.outputs.version }}-apk
+          path: ${{ steps.apk_meta.outputs.apk_file }}
           retention-days: 30
-      - name: Publish APK to free GitHub Release (latest)
+
+      - name: Publish semantic version release (on v*.*.* tags)
+        if: steps.apk_meta.outputs.is_tag == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: FoodApp ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: false
+          files: ${{ steps.apk_meta.outputs.apk_file }}
+
+      - name: Update rolling latest-apk prerelease (on main)
+        if: steps.apk_meta.outputs.is_tag == 'false'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
-          name: Latest Debug APK
-          body: "Auto-built Android Debug APK from commit `${{ github.sha }}` (install directly on device to test against Cloud Run)."
+          name: Latest Debug Build (${{ steps.apk_meta.outputs.version }})
+          body: "Rolling debug APK built from `main` commit `${{ github.sha }}`. For versioned releases with full changelogs, check the `v*.*.*` releases."
           prerelease: true
-          files: |
-            foodapp-debug-latest.apk
-            ${{ steps.apk_meta.outputs.apk_file }}
+          files: ${{ steps.apk_meta.outputs.apk_file }}
