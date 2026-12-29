@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Boolean, Text, DateTime
+from sqlalchemy import Column, String, Integer, Boolean, Text, DateTime
 from sqlalchemy.sql import func
 import uuid
 from database import Base
@@ -32,3 +32,28 @@ class UserPreference(Base):
     budget_inr        = Column(String(16), nullable=True)   # optional typical meal budget
     consent_given     = Column(Boolean, default=True, nullable=False)
     updated_at        = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class LoyaltyAccount(Base):
+    """Per-user rewards balance & tier (BRONZE / SILVER / GOLD)."""
+
+    __tablename__ = "loyalty_accounts"
+
+    user_id         = Column(String, primary_key=True)
+    points_balance  = Column(Integer, nullable=False, default=50)   # 50 welcome pts
+    lifetime_points = Column(Integer, nullable=False, default=50)
+    tier            = Column(String(16), nullable=False, default="BRONZE")
+    updated_at      = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class LoyaltyTransaction(Base):
+    """Append-only rewards ledger for earning & redeeming points."""
+
+    __tablename__ = "loyalty_transactions"
+
+    tx_id        = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id      = Column(String, nullable=False, index=True)
+    points_delta = Column(Integer, nullable=False)
+    reason       = Column(String(160), nullable=False)
+    order_id     = Column(String(64), nullable=True)
+    created_at   = Column(DateTime(timezone=True), server_default=func.now())

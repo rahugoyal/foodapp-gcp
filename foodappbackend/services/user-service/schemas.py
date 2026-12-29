@@ -110,6 +110,15 @@ class FcmTokenRequest(BaseModel):
     fcm_token: str
 
 
+class EarnPointsRequest(BaseModel):
+    order_amount: float
+    order_id: Optional[str] = None
+
+
+class RedeemPointsRequest(BaseModel):
+    points: int
+
+
 class UserPreferenceRequest(BaseModel):
     """Editable long-term food preferences for the authenticated user."""
     dietary_type:      Optional[str] = None   # veg, non_veg, vegan, jain

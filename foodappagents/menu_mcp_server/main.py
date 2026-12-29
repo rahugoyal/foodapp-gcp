@@ -87,6 +87,41 @@ async def get_menu_item(item_id: str) -> dict[str, Any]:
 
 
 @mcp.tool()
+async def search_restaurants(
+    query: str = "",
+    cuisine: str = "",
+    veg_only: bool = False,
+    min_rating: float = 0.0,
+) -> dict[str, Any]:
+    """Discover open FoodApp restaurants with optional search query, cuisine, veg_only, and min_rating filters."""
+    params: list[str] = []
+    if query.strip():
+        params.append(f"q={quote(query.strip())}")
+    if cuisine.strip():
+        params.append(f"cuisine={quote(cuisine.strip())}")
+    if veg_only:
+        params.append("veg_only=true")
+    if min_rating > 0:
+        params.append(f"min_rating={min_rating}")
+    qs = f"?{'&'.join(params)}" if params else ""
+    return await _get_json(f"/api/menu/restaurants{qs}")
+
+
+@mcp.tool()
+async def get_restaurant_menu(restaurant_id: str) -> dict[str, Any]:
+    """Get all available menu items for a specific restaurant by restaurant_id (e.g., RST-001)."""
+    return await _get_json(f"/api/menu/restaurants/{restaurant_id.strip()}/items")
+
+
+@mcp.tool()
+async def get_table_slots(restaurant_id: str, date: str) -> dict[str, Any]:
+    """Check available dining table booking slots for a restaurant on a date (YYYY-MM-DD)."""
+    return await _get_json(
+        f"/api/menu/bookings/slots?restaurant_id={quote(restaurant_id.strip())}&date={quote(date.strip())}"
+    )
+
+
+@mcp.tool()
 async def get_nutrition_info(dish_name: str) -> dict[str, Any]:
     """
     Placeholder upcoming nutrition & allergen tool served over MCP.

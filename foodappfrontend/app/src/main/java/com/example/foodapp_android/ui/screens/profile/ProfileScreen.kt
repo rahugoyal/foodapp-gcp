@@ -39,6 +39,7 @@ fun ProfileScreen(
     onNavigateToSupport: () -> Unit,
     onNavigateToAdmin: () -> Unit = {},
     onNavigateToPreferences: () -> Unit = {},
+    onNavigateToRewards: () -> Unit = {},
     viewModel: ProfileViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -157,6 +158,16 @@ fun ProfileScreen(
                         Text("🥗", fontSize = 18.sp)
                         Spacer(Modifier.width(8.dp))
                         Text("Food Preferences", fontSize = 16.sp)
+                    }
+
+                    OutlinedButton(
+                        onClick = onNavigateToRewards,
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("🏆", fontSize = 18.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Rewards & Loyalty Points", fontSize = 16.sp)
                     }
 
                     OutlinedButton(

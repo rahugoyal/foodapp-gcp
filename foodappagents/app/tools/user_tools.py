@@ -44,4 +44,10 @@ async def delete_my_preferences() -> dict:
     return await backend_request("DELETE", "/api/users/preferences")
 
 
-USER_TOOLS = [get_profile, get_my_preferences, update_my_preferences, delete_my_preferences]
+@tool
+async def get_my_rewards() -> dict:
+    """Check the customer's loyalty points balance, tier (BRONZE/SILVER/GOLD), and recent reward history."""
+    return await backend_request("GET", "/api/users/rewards")
+
+
+USER_TOOLS = [get_profile, get_my_preferences, update_my_preferences, delete_my_preferences, get_my_rewards]
