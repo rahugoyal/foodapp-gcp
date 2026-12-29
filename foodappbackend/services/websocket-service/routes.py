@@ -1,6 +1,5 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from connections import active_connections, broadcast_connections
-import json
 
 router = APIRouter()
 
@@ -42,7 +41,7 @@ class ConnectionManager:
                 try:
                     await ws.send_json(message)
                     print(f"📤 Unicast to {user_id}: {message}")
-                except:
+                except Exception:
                     dead.append(ws)
             for ws in dead:
                 self.connections[user_id].remove(ws)
@@ -53,7 +52,7 @@ class ConnectionManager:
         for ws in broadcast_connections:
             try:
                 await ws.send_json(message)
-            except:
+            except Exception:
                 dead.append(ws)
 
         # Clean dead connections

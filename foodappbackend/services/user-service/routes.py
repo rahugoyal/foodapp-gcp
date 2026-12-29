@@ -26,8 +26,7 @@ from schemas import (
 from auth import (
     hash_password, verify_password,
     create_access_token, verify_token,
-    save_user_session, get_user_session,
-    remove_user_session
+    save_user_session, remove_user_session
 )
 
 router = APIRouter()

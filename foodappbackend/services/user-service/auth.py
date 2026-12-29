@@ -1,5 +1,4 @@
 import os
-import sys
 import bcrypt
 from datetime import datetime, timedelta
 from typing import Optional

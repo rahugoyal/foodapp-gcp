@@ -1,6 +1,6 @@
 import uuid
 import enum
-from sqlalchemy import Column, String, Float, Integer, DateTime, Enum, JSON
+from sqlalchemy import Column, String, Float, DateTime, Enum, JSON
 from sqlalchemy.sql import func
 from database import Base
 
