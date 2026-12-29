@@ -42,14 +42,10 @@ fun MenuScreen(
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var searchQuery by remember { mutableStateOf("") }
+    var vegOnly by remember { mutableStateOf(false) }
+    var sortOption by remember { mutableStateOf("default") }
 
-    LaunchedEffect(uiState.successMessage) {
-        uiState.successMessage?.let {
-            snackbarHostState.showSnackbar(it)
-            viewModel.clearMessages()
-        }
-    }
-
+    // Clear only errors via snackbar — floating cart bar already confirms item adds!
     LaunchedEffect(uiState.errorMessage) {
         uiState.errorMessage?.let {
             snackbarHostState.showSnackbar(it)
@@ -176,6 +172,68 @@ fun MenuScreen(
                 }
             }
 
+            // Native Filter & Sort bar (client-side, instant, zero API calls)
+            LazyRow(
+                modifier = Modifier.padding(bottom = 4.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    FilterChip(
+                        selected = vegOnly,
+                        onClick = { vegOnly = !vegOnly },
+                        label = { Text("Veg Only") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = VegGreenContainer,
+                            selectedLabelColor = VegGreen
+                        )
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = sortOption == "price_asc",
+                        onClick = { sortOption = if (sortOption == "price_asc") "default" else "price_asc" },
+                        label = { Text("Price: Low → High") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = AmberContainer,
+                            selectedLabelColor = OnAmberContainer
+                        )
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = sortOption == "price_desc",
+                        onClick = { sortOption = if (sortOption == "price_desc") "default" else "price_desc" },
+                        label = { Text("Price: High → Low") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = AmberContainer,
+                            selectedLabelColor = OnAmberContainer
+                        )
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = sortOption == "fastest",
+                        onClick = { sortOption = if (sortOption == "fastest") "default" else "fastest" },
+                        label = { Text("Fastest") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = InfoBlueContainer,
+                            selectedLabelColor = InfoBlue
+                        )
+                    )
+                }
+            }
+
+            val displayedItems = remember(uiState.menuItems, vegOnly, sortOption) {
+                val filtered = if (vegOnly) uiState.menuItems.filter { it.is_veg } else uiState.menuItems
+                when (sortOption) {
+                    "price_asc" -> filtered.sortedBy { it.price }
+                    "price_desc" -> filtered.sortedByDescending { it.price }
+                    "fastest" -> filtered.sortedBy { it.prep_time ?: Int.MAX_VALUE }
+                    else -> filtered
+                }
+            }
+
             when {
                 uiState.isLoading -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -183,7 +241,7 @@ fun MenuScreen(
                     }
                 }
 
-                uiState.menuItems.isEmpty() -> {
+                displayedItems.isEmpty() -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("🍽️", fontSize = 48.sp)
@@ -228,7 +286,7 @@ fun MenuScreen(
                             }
                         }
 
-                        items(uiState.menuItems) { item ->
+                        items(displayedItems) { item ->
                             MenuItemCard(
                                 item = item,
                                 onAddToCart = { viewModel.addToCart(item) }

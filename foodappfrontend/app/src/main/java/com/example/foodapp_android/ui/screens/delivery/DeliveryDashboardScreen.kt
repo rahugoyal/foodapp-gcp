@@ -83,11 +83,22 @@ fun DeliveryDashboardScreen(
             }
 
             uiState.orders.isEmpty() -> {
-                Box(Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().padding(paddingValues).padding(24.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("🛵", fontSize = 64.sp)
+                        Text(if (uiState.errorMessage != null) "⚠️" else "🛵", fontSize = 56.sp)
                         Spacer(Modifier.height(12.dp))
-                        Text("No orders assigned yet", style = MaterialTheme.typography.headlineMedium)
+                        Text(
+                            text = uiState.errorMessage ?: "No orders assigned yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (uiState.errorMessage != null) NonVegRed else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (uiState.errorMessage != null) {
+                            Spacer(Modifier.height(12.dp))
+                            PrimaryActionButton(
+                                text = "Retry",
+                                onClick = { viewModel.loadAllOrders() }
+                            )
+                        }
                     }
                 }
             }

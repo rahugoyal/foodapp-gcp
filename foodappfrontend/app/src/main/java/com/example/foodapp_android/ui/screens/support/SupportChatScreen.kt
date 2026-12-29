@@ -1,18 +1,12 @@
 package com.example.foodapp_android.ui.screens.support
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -23,7 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -225,7 +218,6 @@ fun SupportChatScreen(
             }
 
             items(uiState.messages) { msg ->
-                var showTrace by remember { mutableStateOf(false) }
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = if (msg.isUser) Alignment.End else Alignment.Start
@@ -236,8 +228,9 @@ fun SupportChatScreen(
                             msg.isUser -> MaterialTheme.colorScheme.primary
                             msg.status == "error" || msg.status == "blocked" ->
                                 MaterialTheme.colorScheme.errorContainer
-                            else -> MaterialTheme.colorScheme.surfaceVariant
+                            else -> MaterialTheme.colorScheme.surface
                         },
+                        shadowElevation = if (msg.isUser) 0.dp else 1.dp,
                         modifier = Modifier.widthIn(max = 300.dp)
                     ) {
                         Text(
@@ -247,60 +240,17 @@ fun SupportChatScreen(
                                 msg.isUser -> MaterialTheme.colorScheme.onPrimary
                                 msg.status == "error" || msg.status == "blocked" ->
                                     MaterialTheme.colorScheme.onErrorContainer
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                else -> MaterialTheme.colorScheme.onSurface
                             },
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                         )
-                    }
-
-                    if (!msg.isUser && msg.traceSteps.isNotEmpty()) {
-                        Text(
-                            text = if (showTrace) {
-                                "Hide trace (${msg.traceSteps.size} steps)"
-                            } else {
-                                "View trace (${msg.traceSteps.size} steps)"
-                            },
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .padding(start = 8.dp, top = 4.dp)
-                                .clickable { showTrace = !showTrace }
-                        )
-                        AnimatedVisibility(visible = showTrace) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                modifier = Modifier
-                                    .padding(top = 4.dp)
-                                    .widthIn(max = 310.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    msg.traceSteps.forEach { step ->
-                                        Text(
-                                            text = step,
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
 
             if (uiState.isLoading) {
                 item(key = "ai_loader") {
-                    AiActivityBubble(
-                        currentStatus = uiState.loadingStatus,
-                        completedSteps = uiState.activitySteps,
-                        traceSteps = uiState.traceSteps,
-                        streamingReply = uiState.streamingReply
-                    )
+                    AiActivityBubble(streamingReply = uiState.streamingReply)
                 }
             }
         }
@@ -308,12 +258,7 @@ fun SupportChatScreen(
 }
 
 @Composable
-private fun AiActivityBubble(
-    currentStatus: String,
-    completedSteps: List<String>,
-    traceSteps: List<String>,
-    streamingReply: String
-) {
+private fun AiActivityBubble(streamingReply: String) {
     val transition = rememberInfiniteTransition(label = "ai_dots")
     val dotAlphas = listOf(0, 200, 400).map { delay ->
         transition.animateFloat(
@@ -333,15 +278,20 @@ private fun AiActivityBubble(
     ) {
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            tonalElevation = 1.dp,
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 1.dp,
             modifier = Modifier.widthIn(max = 310.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+            if (streamingReply.isNotEmpty()) {
+                Text(
+                    text = "$streamingReply▌",
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+            } else {
                 Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -352,56 +302,13 @@ private fun AiActivityBubble(
                                     .size(7.dp)
                                     .alpha(alpha.value)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
+                                    .background(CoralPrimary)
                             )
                         }
                     }
-
-                    AnimatedContent(
-                        targetState = currentStatus,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        label = "ai_status"
-                    ) { status ->
-                        Text(
-                            text = status,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                val trail = if (traceSteps.isNotEmpty()) traceSteps.takeLast(6) else completedSteps
-                if (trail.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        trail.forEach { step ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = step,
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (streamingReply.isNotEmpty()) {
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.14f)
-                    )
                     Text(
-                        text = "$streamingReply▌",
-                        fontSize = 14.sp,
+                        text = "Thinking...",
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

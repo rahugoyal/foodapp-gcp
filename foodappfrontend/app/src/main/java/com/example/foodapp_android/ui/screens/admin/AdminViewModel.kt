@@ -154,9 +154,21 @@ class AdminViewModel @Inject constructor(
         }
     }
 
-    private fun parseError(body: String, code: Int): String = try {
-        JSONObject(body).optString("detail", "HTTP $code")
-    } catch (_: Exception) {
-        "HTTP $code"
+    private fun parseError(body: String, code: Int): String {
+        val detail = try {
+            val json = JSONObject(body)
+            if (json.isNull("detail")) null else json.optString("detail").ifBlank { null }
+        } catch (_: Exception) {
+            null
+        }
+        return when (code) {
+            401 -> "Session expired (401). Please log out and sign in again."
+            403 -> detail ?: "Access denied (403). This account needs the 'support_admin' role."
+            404 -> detail ?: "Approval request not found (404)."
+            409 -> detail ?: "Customer session expired. Ask the customer to retry in chat."
+            429 -> "Too many requests (429). Please wait a moment and retry."
+            in 500..599 -> "Admin service temporarily unavailable ($code)."
+            else -> detail ?: "Request failed ($code)."
+        }
     }
 }

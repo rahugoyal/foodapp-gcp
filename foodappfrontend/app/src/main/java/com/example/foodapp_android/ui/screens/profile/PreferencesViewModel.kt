@@ -78,11 +78,11 @@ class PreferencesViewModel @Inject constructor(
                 onSuccess = { json ->
                     _uiState.value = _uiState.value.copy(
                         loading = false,
-                        dietaryType = json.optString("dietary_type").ifBlank { "veg" },
-                        allergens = json.optString("allergens"),
-                        favoriteCuisines = json.optString("favorite_cuisines"),
-                        spiceLevel = json.optString("spice_level").ifBlank { "medium" },
-                        budgetInr = json.optString("budget_inr").ifBlank { "300" }
+                        dietaryType = json.optCleanString("dietary_type").ifBlank { "veg" },
+                        allergens = json.optCleanString("allergens"),
+                        favoriteCuisines = json.optCleanString("favorite_cuisines"),
+                        spiceLevel = json.optCleanString("spice_level").ifBlank { "medium" },
+                        budgetInr = json.optCleanString("budget_inr").ifBlank { "300" }
                     )
                 },
                 onFailure = { e ->
@@ -91,6 +91,9 @@ class PreferencesViewModel @Inject constructor(
             )
         }
     }
+
+    private fun JSONObject.optCleanString(key: String): String =
+        if (isNull(key)) "" else optString(key, "").let { if (it == "null") "" else it.trim() }
 
     fun save() {
         val token = tokenManager.getAccessToken() ?: return

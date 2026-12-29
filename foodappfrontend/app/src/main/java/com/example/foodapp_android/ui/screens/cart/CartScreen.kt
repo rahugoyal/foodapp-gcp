@@ -107,7 +107,7 @@ fun CartScreen(
                 }
             }
 
-            uiState.cart == null || uiState.cart!!.itemsList.isEmpty() -> {
+            uiState.cart?.itemsList.isNullOrEmpty() -> {
                 Box(Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(text = "🛒", fontSize = 64.sp)
@@ -124,12 +124,13 @@ fun CartScreen(
             }
 
             else -> {
+                val cartItems = uiState.cart?.itemsList.orEmpty()
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(paddingValues),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(uiState.cart!!.itemsList) { item ->
+                    items(cartItems) { item ->
                         CartItemCard(
                             item = item,
                             onIncrement = { viewModel.updateQuantity(item.item_id, item.quantity + 1) },

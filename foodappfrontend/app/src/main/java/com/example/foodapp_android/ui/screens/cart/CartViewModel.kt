@@ -99,6 +99,7 @@ class CartViewModel @Inject constructor(
                 val order = result.getOrNull()!!
                 _uiState.value = _uiState.value.copy(
                     isPlacingOrder = false,
+                    cart = null,
                     orderId = order.order_id,
                     totalAmount = order.total_amount
                 )
