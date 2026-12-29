@@ -30,3 +30,6 @@ foodappfrontend/.kotlin/
 foodappfrontend/build/
 foodappfrontend/app/build/
 foodappfrontend/local.properties
+
+# Firebase client config (keep out of public repo; inject via GitHub Secret in CI)
+foodappfrontend/app/google-services.json

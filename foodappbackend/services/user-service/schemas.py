@@ -106,6 +106,10 @@ class MessageResponse(BaseModel):
     success: bool = True
 
 
+class FcmTokenRequest(BaseModel):
+    fcm_token: str
+
+
 class UserPreferenceRequest(BaseModel):
     """Editable long-term food preferences for the authenticated user."""
     dietary_type:      Optional[str] = None   # veg, non_veg, vegan, jain

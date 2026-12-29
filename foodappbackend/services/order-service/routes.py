@@ -24,7 +24,7 @@ load_dotenv()
 
 router = APIRouter()
 
-PROJECT_ID        = os.getenv("PROJECT_ID", "foodapp-demo-2025")
+PROJECT_ID        = os.getenv("PROJECT_ID", "foodapp-519117")
 ORDER_TOPIC       = os.getenv("ORDER_TOPIC", "order-notifications")
 EVENT_BUS         = os.getenv("EVENT_BUS", "log").lower()
 

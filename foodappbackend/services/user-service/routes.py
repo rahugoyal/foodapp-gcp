@@ -23,6 +23,7 @@ from schemas import (
     UpdateProfileRequest, UserResponse,
     LoginResponse, MessageResponse,
     UserPreferenceRequest, UserPreferenceResponse,
+    FcmTokenRequest,
 )
 from auth import (
     hash_password, verify_password,
@@ -357,3 +358,22 @@ def delete_preferences(
         db.delete(pref)
         db.commit()
     return MessageResponse(message="Preferences deleted successfully.", success=True)
+
+
+# ─────────────────────────────────────────
+# ROUTE 10: Save Android FCM Push Token
+# PUT /users/fcm-token
+# ─────────────────────────────────────────
+
+@router.put("/users/fcm-token", response_model=MessageResponse)
+def save_fcm_token(
+    request: FcmTokenRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    token = request.fcm_token.strip()
+    if not token or len(token) > 512:
+        raise HTTPException(status_code=400, detail="Invalid FCM token")
+    current_user.fcm_token = token
+    db.commit()
+    return MessageResponse(message="Push notification token saved.", success=True)

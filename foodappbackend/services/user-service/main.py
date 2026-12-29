@@ -23,6 +23,10 @@ async def lifespan(app: FastAPI):
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS "
             "role VARCHAR(32) NOT NULL DEFAULT 'customer'"
         ))
+        conn.execute(text(
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS "
+            "fcm_token VARCHAR(512)"
+        ))
     yield
 
 
