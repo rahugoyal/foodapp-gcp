@@ -85,6 +85,7 @@ class UserResponse(BaseModel):
     email:      str
     phone:      str
     address:    Optional[str]
+    role:       str = "customer"
     is_active:  bool
     created_at: datetime
 

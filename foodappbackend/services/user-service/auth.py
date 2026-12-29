@@ -32,10 +32,15 @@ def verify_password(plain: str, hashed: Optional[str]) -> bool:
     )
 
 
-def create_access_token(user_id: str, email: str) -> str:
+VALID_ROLES = ("customer", "delivery_partner", "support_admin")
+
+
+def create_access_token(user_id: str, email: str, role: str = "customer") -> str:
+    safe_role = role if role in VALID_ROLES else "customer"
     payload = {
         "user_id": str(user_id),
         "email":   email,
+        "role":    safe_role,
         "exp":     datetime.utcnow() + timedelta(hours=JWT_EXPIRY)
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
