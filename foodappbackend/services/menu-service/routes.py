@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from uuid import UUID
 
 from database import get_db
-from models import MenuCategory, MenuItem
+from models import MenuCategory, MenuItem, Restaurant
 from schemas import AddItemRequest, UpdateItemRequest
 
 router = APIRouter()
@@ -204,3 +204,97 @@ def update_item(item_id: UUID, request: UpdateItemRequest, db: Session = Depends
     db.refresh(item)
     clear_cache()
     return {"message": f"Item {item.name} updated!", "success": True}
+
+
+# ─── Restaurant Discovery Endpoints ──────────────────────────────
+
+@router.get("/menu/restaurants")
+def list_restaurants(
+    q: str | None = Query(None, max_length=100),
+    cuisine: str | None = Query(None, max_length=80),
+    veg_only: bool = Query(False),
+    min_rating: float = Query(0.0, ge=0.0, le=5.0),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Restaurant).filter(Restaurant.is_open == True)
+    if q:
+        query = query.filter(
+            (Restaurant.name.ilike(f"%{q}%")) | (Restaurant.cuisine.ilike(f"%{q}%"))
+        )
+    if cuisine:
+        query = query.filter(Restaurant.cuisine.ilike(f"%{cuisine}%"))
+    if veg_only:
+        query = query.filter(Restaurant.is_veg_only == True)
+    if min_rating > 0:
+        query = query.filter(Restaurant.rating >= min_rating)
+
+    restaurants = query.order_by(Restaurant.rating.desc()).all()
+    return {
+        "count": len(restaurants),
+        "restaurants": [
+            {
+                "restaurant_id": r.restaurant_id,
+                "name":          r.name,
+                "cuisine":       r.cuisine,
+                "description":   r.description,
+                "rating":        r.rating,
+                "delivery_time": r.delivery_time,
+                "is_veg_only":   r.is_veg_only,
+                "is_open":       r.is_open,
+                "address":       r.address,
+                "image_url":     r.image_url,
+            }
+            for r in restaurants
+        ],
+    }
+
+
+@router.get("/menu/restaurants/{restaurant_id}")
+def get_restaurant(restaurant_id: str, db: Session = Depends(get_db)):
+    r = db.query(Restaurant).filter(Restaurant.restaurant_id == restaurant_id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="Restaurant not found")
+    return {
+        "restaurant_id": r.restaurant_id,
+        "name":          r.name,
+        "cuisine":       r.cuisine,
+        "description":   r.description,
+        "rating":        r.rating,
+        "delivery_time": r.delivery_time,
+        "is_veg_only":   r.is_veg_only,
+        "is_open":       r.is_open,
+        "address":       r.address,
+        "image_url":     r.image_url,
+    }
+
+
+@router.get("/menu/restaurants/{restaurant_id}/items")
+def get_restaurant_items(restaurant_id: str, db: Session = Depends(get_db)):
+    r = db.query(Restaurant).filter(Restaurant.restaurant_id == restaurant_id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="Restaurant not found")
+    items = db.query(MenuItem).filter(
+        MenuItem.restaurant_id == restaurant_id,
+        MenuItem.is_available == True,
+    ).all()
+    return {
+        "restaurant_id": restaurant_id,
+        "restaurant_name": r.name,
+        "count": len(items),
+        "items": [
+            {
+                "item_id":       str(i.item_id),
+                "category_id":   str(i.category_id),
+                "restaurant_id": i.restaurant_id,
+                "name":          i.name,
+                "description":   i.description,
+                "price":         i.price,
+                "image_url":     i.image_url,
+                "is_veg":        i.is_veg,
+                "is_available":  i.is_available,
+                "rating":        i.rating,
+                "prep_time":     i.prep_time,
+            }
+            for i in items
+        ],
+    }

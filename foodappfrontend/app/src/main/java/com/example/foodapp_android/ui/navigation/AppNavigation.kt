@@ -18,6 +18,7 @@ import com.example.foodapp_android.ui.screens.order.OrderTrackingScreen
 import com.example.foodapp_android.ui.screens.payment.PaymentScreen
 import com.example.foodapp_android.ui.screens.profile.PreferencesScreen
 import com.example.foodapp_android.ui.screens.profile.ProfileScreen
+import com.example.foodapp_android.ui.screens.restaurant.RestaurantsScreen
 import com.example.foodapp_android.ui.screens.support.SupportChatScreen
 
 object Routes {
@@ -35,6 +36,7 @@ object Routes {
     const val SUPPORT            = "support"
     const val ADMIN              = "admin"
     const val PREFERENCES        = "preferences"
+    const val RESTAURANTS        = "restaurants"
 
     fun orderTracking(orderId: String) = "order_tracking/$orderId"
     fun payment(orderId: String, totalAmount: Double) = "payment/$orderId/$totalAmount"
@@ -84,7 +86,16 @@ fun AppNavigation(
                 },
                 onNavigateToProfile = {
                     navController.navigate(Routes.PROFILE)
+                },
+                onNavigateToRestaurants = {
+                    navController.navigate(Routes.RESTAURANTS)
                 }
+            )
+        }
+
+        composable(Routes.RESTAURANTS) {
+            RestaurantsScreen(
+                onBack = { navController.popBackStack() }
             )
         }
 

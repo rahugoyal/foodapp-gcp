@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,6 +38,7 @@ import com.example.foodapp_android.ui.theme.*
 fun MenuScreen(
     onNavigateToCart: () -> Unit,
     onNavigateToProfile: () -> Unit,
+    onNavigateToRestaurants: () -> Unit = {},
     viewModel: MenuViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -71,6 +73,9 @@ fun MenuScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onNavigateToRestaurants) {
+                        Icon(Icons.Filled.Storefront, contentDescription = "Restaurants", tint = CoralPrimary)
+                    }
                     IconButton(onClick = onNavigateToProfile) {
                         Icon(Icons.Filled.Person, contentDescription = "Profile")
                     }
