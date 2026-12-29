@@ -104,3 +104,27 @@ class MessageResponse(BaseModel):
     """Simple message response"""
     message: str
     success: bool = True
+
+
+class UserPreferenceRequest(BaseModel):
+    """Editable long-term food preferences for the authenticated user."""
+    dietary_type:      Optional[str] = None   # veg, non_veg, vegan, jain
+    allergens:         Optional[str] = None
+    favorite_cuisines: Optional[str] = None
+    spice_level:       Optional[str] = None   # mild, medium, spicy
+    budget_inr:        Optional[str] = None
+    consent_given:     bool = True
+
+
+class UserPreferenceResponse(BaseModel):
+    user_id:           str
+    dietary_type:      Optional[str] = None
+    allergens:         Optional[str] = None
+    favorite_cuisines: Optional[str] = None
+    spice_level:       Optional[str] = None
+    budget_inr:        Optional[str] = None
+    consent_given:     bool = True
+    updated_at:        Optional[datetime] = None
+
+    class Config:
+        from_attributes = True

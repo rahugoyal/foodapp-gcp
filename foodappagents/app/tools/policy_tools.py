@@ -36,6 +36,8 @@ def search_policies(query: str, top_k: int = 3) -> dict[str, Any]:
                 "sources": [
                     {
                         "policy_id": c.policy_id,
+                        "policy_version": c.policy_version,
+                        "effective_date": c.effective_date,
                         "section": c.section,
                         "format": c.source_format,
                         "score": c.score,
@@ -58,6 +60,9 @@ def search_policies(query: str, top_k: int = 3) -> dict[str, Any]:
         "results": [
             {
                 "policy_id": c.policy_id,
+                "policy_version": c.policy_version,
+                "effective_date": c.effective_date,
+                "citation": f"{c.policy_id} ({c.policy_version}, effective {c.effective_date}) — {c.section}",
                 "title": c.title,
                 "section": c.section,
                 "source_format": c.source_format,

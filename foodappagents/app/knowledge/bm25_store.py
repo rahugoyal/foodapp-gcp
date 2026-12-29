@@ -56,6 +56,8 @@ def _chunk_document(doc: PolicyDocument) -> list[PolicyChunk]:
                 section=section,
                 content=text,
                 source_format=doc.source_format,
+                policy_version=doc.policy_version,
+                effective_date=doc.effective_date,
             )
         )
     return chunks

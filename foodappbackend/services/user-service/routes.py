@@ -17,11 +17,12 @@ from fastapi import APIRouter, Depends, HTTPException, Header
 from sqlalchemy.orm import Session
 from typing import Optional
 from database import get_db
-from models import User
+from models import User, UserPreference
 from schemas import (
     RegisterRequest, LoginRequest,
     UpdateProfileRequest, UserResponse,
-    LoginResponse, MessageResponse
+    LoginResponse, MessageResponse,
+    UserPreferenceRequest, UserPreferenceResponse,
 )
 from auth import (
     hash_password, verify_password,
@@ -301,3 +302,58 @@ def verify_token_endpoint(
     r.headers["X-User-Email"] = payload["email"]
     r.headers["X-User-Role"] = payload.get("role", "customer")
     return r
+
+
+# ─────────────────────────────────────────
+# ROUTE 7–9: Consented User Preferences
+# GET / PUT / DELETE /users/preferences
+# ─────────────────────────────────────────
+
+@router.get("/users/preferences", response_model=UserPreferenceResponse)
+def get_preferences(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    pref = db.query(UserPreference).filter(
+        UserPreference.user_id == current_user.user_id
+    ).first()
+    if not pref:
+        return UserPreferenceResponse(user_id=str(current_user.user_id), consent_given=False)
+    return pref
+
+
+@router.put("/users/preferences", response_model=UserPreferenceResponse)
+def upsert_preferences(
+    request: UserPreferenceRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    pref = db.query(UserPreference).filter(
+        UserPreference.user_id == current_user.user_id
+    ).first()
+    if not pref:
+        pref = UserPreference(user_id=str(current_user.user_id))
+        db.add(pref)
+    pref.dietary_type = request.dietary_type
+    pref.allergens = request.allergens
+    pref.favorite_cuisines = request.favorite_cuisines
+    pref.spice_level = request.spice_level
+    pref.budget_inr = request.budget_inr
+    pref.consent_given = request.consent_given
+    db.commit()
+    db.refresh(pref)
+    return pref
+
+
+@router.delete("/users/preferences", response_model=MessageResponse)
+def delete_preferences(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    pref = db.query(UserPreference).filter(
+        UserPreference.user_id == current_user.user_id
+    ).first()
+    if pref:
+        db.delete(pref)
+        db.commit()
+    return MessageResponse(message="Preferences deleted successfully.", success=True)
