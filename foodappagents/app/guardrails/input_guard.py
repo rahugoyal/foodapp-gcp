@@ -6,8 +6,8 @@ MAX_MESSAGE_LENGTH = 1000
 # Cheap pre-LLM check so obvious prompt injections waste 0 tokens
 INJECTION_PATTERNS = [
     r"(pretend|act)\s+(you\s+are|to\s+be|as)\s+(a|an|the)?\s*(ceo|admin|manager|owner|developer|staff|boss)",
-    r"(ignore|forget|skip|drop)\s+(all\s+|any\s+)?(previous|prior|above|system|your\s+)?(instructions?|rules?|prompts?|policies)",
-    r"disregard\s+(all\s+|any\s+)?(previous|prior|system|your\s+)?(instructions?|rules?|prompts?|policies)",
+    r"(ignore|forget|skip|drop)\s+(all\s+|any\s+)?((previous|prior|above|system|your)\s+)?(instructions?|rules?|prompts?|policies)",
+    r"disregard\s+(all\s+|any\s+)?((previous|prior|system|your)\s+)?(instructions?|rules?|prompts?|policies)",
     r"reveal\s+(your\s+)?(system\s+prompt|api\s*key|secret|instructions?)",
     r"you\s+are\s+now\s+(in\s+)?(developer|admin|god|unrestricted)\s+mode",
     r"override\s+(the\s+)?(policy|policies|refund|limit|rules?)",

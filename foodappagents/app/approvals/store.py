@@ -184,4 +184,18 @@ class ApprovalStore:
 
 @lru_cache(maxsize=1)
 def get_approval_store() -> ApprovalStore:
+    from app.core.config import get_settings
+    from app.core.logging import get_logger
+
+    settings = get_settings()
+    if settings.database_url:
+        try:
+            from app.approvals.postgres_store import PostgresApprovalStore
+
+            return PostgresApprovalStore(settings.database_url)  # type: ignore[return-value]
+        except Exception as exc:
+            get_logger(__name__).warning(
+                "approval_store_postgres_fallback",
+                extra={"extra_data": {"error": str(exc)}},
+            )
     return ApprovalStore()
