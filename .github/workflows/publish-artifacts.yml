@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 jobs:
@@ -84,3 +84,43 @@ jobs:
             ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.sha_tag }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  publish-android-apk:
+    name: Build & Publish Android APK (GitHub Release)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Make gradlew executable
+        run: chmod +x foodappfrontend/gradlew
+      - name: Build Debug APK
+        working-directory: foodappfrontend
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Copy APK with short SHA name
+        id: apk_meta
+        run: |
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          APK_FILE="foodapp-debug-${SHORT_SHA}.apk"
+          cp foodappfrontend/app/build/outputs/apk/debug/app-debug.apk "${APK_FILE}"
+          cp foodappfrontend/app/build/outputs/apk/debug/app-debug.apk "foodapp-debug-latest.apk"
+          echo "apk_file=${APK_FILE}" >> "$GITHUB_OUTPUT"
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: foodapp-debug-apk
+          path: foodapp-debug-latest.apk
+          retention-days: 30
+      - name: Publish APK to free GitHub Release (latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: Latest Debug APK
+          body: "Auto-built Android Debug APK from commit `${{ github.sha }}` (install directly on device to test against Cloud Run)."
+          prerelease: true
+          files: |
+            foodapp-debug-latest.apk
+            ${{ steps.apk_meta.outputs.apk_file }}
