@@ -1,5 +1,8 @@
 package com.example.foodapp_android.ui.screens.menu
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -14,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -22,6 +27,10 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.example.foodapp_android.data.model.MenuItem
+import com.example.foodapp_android.ui.components.DietaryIndicator
+import com.example.foodapp_android.ui.components.FoodAppCard
+import com.example.foodapp_android.ui.components.StatusPill
+import com.example.foodapp_android.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -33,6 +42,7 @@ fun MenuScreen(
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var searchQuery by remember { mutableStateOf("") }
+
     LaunchedEffect(uiState.successMessage) {
         uiState.successMessage?.let {
             snackbarHostState.showSnackbar(it)
@@ -51,7 +61,18 @@ fun MenuScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text("🍔 FoodApp", fontWeight = FontWeight.Bold)
+                    Column {
+                        Text(
+                            text = "FoodApp",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = CoralPrimary
+                        )
+                        Text(
+                            text = "Fresh dishes delivered fast",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 },
                 actions = {
                     IconButton(onClick = onNavigateToProfile) {
@@ -60,7 +81,9 @@ fun MenuScreen(
                     BadgedBox(
                         badge = {
                             if (uiState.cartItemCount > 0) {
-                                Badge { Text(uiState.cartItemCount.toString()) }
+                                Badge(containerColor = CoralPrimary, contentColor = Color.White) {
+                                    Text(uiState.cartItemCount.toString())
+                                }
                             }
                         }
                     ) {
@@ -68,12 +91,44 @@ fun MenuScreen(
                             Icon(Icons.Filled.ShoppingCart, contentDescription = "Cart")
                         }
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            if (uiState.cartItemCount > 0) {
+                Surface(
+                    color = CoralPrimary,
+                    shape = RoundedCornerShape(14.dp),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .clickable { onNavigateToCart() }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${uiState.cartItemCount} item(s) in cart",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "View Cart →",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
     ) { paddingValues ->
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -86,15 +141,17 @@ fun MenuScreen(
                     searchQuery = it
                     viewModel.searchItems(it)
                 },
-                placeholder = { Text("Search food...") },
-                leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null)
-                },
+                placeholder = { Text("Search biryani, pizza, dosa...") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = CoralPrimary) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 singleLine = true,
-                shape = RoundedCornerShape(24.dp)
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                )
             )
 
             // Category chips
@@ -105,49 +162,78 @@ fun MenuScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(uiState.categories) { category ->
+                        val selected = uiState.selectedCategory?.category_id == category.category_id
                         FilterChip(
-                            selected = uiState.selectedCategory?.category_id == category.category_id,
+                            selected = selected,
                             onClick = { viewModel.selectCategory(category) },
-                            label = { Text(category.name) }
+                            label = { Text(category.name) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = CoralContainer,
+                                selectedLabelColor = CoralPrimary
+                            )
                         )
                     }
                 }
             }
 
-            // Loading
-            if (uiState.isLoading) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
+            when {
+                uiState.isLoading -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = CoralPrimary)
+                    }
                 }
-            }
 
-            // Empty
-            else if (uiState.menuItems.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No items found",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                uiState.menuItems.isEmpty() -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("🍽️", fontSize = 48.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text("No dishes found", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
-            }
 
-            // Items
-            else {
-                LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(uiState.menuItems) { item ->
-                        MenuItemCard(
-                            item = item,
-                            onAddToCart = { viewModel.addToCart(item) }
-                        )
+                else -> {
+                    LazyColumn(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item {
+                            // Promo hero banner
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Brush.horizontalGradient(listOf(CoralPrimary, CoralPrimaryDark)))
+                                    .padding(16.dp)
+                            ) {
+                                Column {
+                                    StatusPill(
+                                        text = "LIMITED OFFER",
+                                        containerColor = AmberSecondary,
+                                        contentColor = Color(0xFF2E1E00)
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        text = "50% OFF your first order",
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = "Hot meals & instant AI support at checkout",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White.copy(alpha = 0.9f)
+                                    )
+                                }
+                            }
+                        }
+
+                        items(uiState.menuItems) { item ->
+                            MenuItemCard(
+                                item = item,
+                                onAddToCart = { viewModel.addToCart(item) }
+                            )
+                        }
                     }
                 }
             }
@@ -160,11 +246,7 @@ fun MenuItemCard(
     item: MenuItem,
     onAddToCart: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
+    FoodAppCard {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -172,11 +254,11 @@ fun MenuItemCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AsyncImage(
-                model = item.image_url ?: "https://via.placeholder.com/80",
+                model = item.image_url ?: "https://via.placeholder.com/100",
                 contentDescription = item.name,
                 modifier = Modifier
-                    .size(80.dp)
-                    .clip(RoundedCornerShape(8.dp)),
+                    .size(88.dp)
+                    .clip(RoundedCornerShape(12.dp)),
                 contentScale = ContentScale.Crop
             )
 
@@ -184,44 +266,36 @@ fun MenuItemCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    DietaryIndicator(isVeg = item.is_veg)
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = item.name,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
+                        style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    // Veg/Non-veg indicator
-                    Text(
-                        text = if (item.is_veg) "🟢" else "🔴",
-                        fontSize = 12.sp
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = item.description ?: "",
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "₹${item.price}",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.primary
+                        style = MaterialTheme.typography.titleLarge,
+                        color = CoralPrimary
                     )
                     item.prep_time?.let {
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "⏱ ${it}min",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        StatusPill(
+                            text = "⏱ ${it}m",
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -229,12 +303,18 @@ fun MenuItemCard(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Button(
+            OutlinedButton(
                 onClick = onAddToCart,
                 enabled = item.is_available,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, if (item.is_available) CoralPrimary else MaterialTheme.colorScheme.outline),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = CoralPrimary),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
             ) {
-                Text(if (item.is_available) "Add" else "N/A")
+                Text(
+                    text = if (item.is_available) "+ ADD" else "N/A",
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

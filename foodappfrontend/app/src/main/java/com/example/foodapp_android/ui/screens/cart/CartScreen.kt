@@ -19,6 +19,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.foodapp_android.data.model.CartItem
+import com.example.foodapp_android.ui.components.DietaryIndicator
+import com.example.foodapp_android.ui.components.FoodAppCard
+import com.example.foodapp_android.ui.components.PrimaryActionButton
+import com.example.foodapp_android.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,14 +34,12 @@ fun CartScreen(
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Navigate to payment when order is placed
     LaunchedEffect(uiState.orderId) {
         uiState.orderId?.let { orderId ->
             onNavigateToPayment(orderId, uiState.totalAmount)
         }
     }
 
-    // Show error snackbar
     LaunchedEffect(uiState.errorMessage) {
         uiState.errorMessage?.let {
             snackbarHostState.showSnackbar(it)
@@ -48,153 +50,91 @@ fun CartScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("My Cart", fontWeight = FontWeight.Bold) },
+                title = { Text("Your Cart", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         },
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             val cart = uiState.cart
             if (cart != null && cart.itemsList.isNotEmpty()) {
-                Surface(shadowElevation = 8.dp) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 8.dp,
+                    modifier = Modifier.navigationBarsPadding()
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Order summary
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "${cart.cart.item_count} items",
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "Grand Total (${cart.cart.item_count} items)",
+                                style = MaterialTheme.typography.titleLarge
                             )
                             Text(
                                 text = "₹${cart.totalAmount}",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = CoralPrimary
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Total",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "₹${cart.totalAmount}",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Button(
+                        PrimaryActionButton(
+                            text = if (uiState.isPlacingOrder) "Placing Order..." else "Proceed to Pay • ₹${cart.totalAmount}",
                             onClick = { viewModel.placeOrder() },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp),
-                            enabled = !uiState.isPlacingOrder
-                        ) {
-                            if (uiState.isPlacingOrder) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Placing Order...")
-                            } else {
-                                Text("Place Order", fontSize = 16.sp)
-                            }
-                        }
+                            loading = uiState.isPlacingOrder
+                        )
                     }
                 }
             }
         }
     ) { paddingValues ->
-
         when {
-            // Loading state
             uiState.isLoading -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
+                Box(Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = CoralPrimary)
                 }
             }
 
-            // Empty cart state
             uiState.cart == null || uiState.cart!!.itemsList.isEmpty() -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
+                Box(Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(text = "🛒", fontSize = 64.sp)
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text("Your cart is empty", style = MaterialTheme.typography.headlineMedium)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text("Add something delicious from the menu", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "Your cart is empty",
-                            fontSize = 18.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
                         TextButton(onClick = onNavigateBack) {
-                            Text("Browse Menu")
+                            Text("Browse Menu", color = CoralPrimary, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
 
-            // Cart items
             else -> {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues),
+                    modifier = Modifier.fillMaxSize().padding(paddingValues),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(uiState.cart!!.itemsList) { item ->
                         CartItemCard(
                             item = item,
-                            onIncrement = {
-                                viewModel.updateQuantity(
-                                    item.item_id,
-                                    item.quantity + 1
-                                )
-                            },
-                            onDecrement = {
-                                viewModel.updateQuantity(
-                                    item.item_id,
-                                    item.quantity - 1
-                                )
-                            },
-                            onRemove = {
-                                viewModel.removeItem(item.item_id)
-                            }
+                            onIncrement = { viewModel.updateQuantity(item.item_id, item.quantity + 1) },
+                            onDecrement = { viewModel.updateQuantity(item.item_id, item.quantity - 1) },
+                            onRemove = { viewModel.removeItem(item.item_id) }
                         )
                     }
                 }
@@ -210,93 +150,56 @@ fun CartItemCard(
     onDecrement: () -> Unit,
     onRemove: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
+    FoodAppCard {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Item details
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (item.is_veg) "🟢" else "🔴",
-                        fontSize = 12.sp
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = item.name,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
+                    DietaryIndicator(isVeg = item.is_veg)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = item.name, style = MaterialTheme.typography.titleLarge)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "₹${item.price} each",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp
+                    style = MaterialTheme.typography.bodyMedium
                 )
             }
 
-            // Quantity controls
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onDecrement,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        Icons.Filled.Remove,
-                        contentDescription = "Decrease",
-                        modifier = Modifier.size(16.dp)
+            Surface(
+                color = CoralContainer,
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDecrement, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Filled.Remove, contentDescription = "Decrease", tint = CoralPrimary, modifier = Modifier.size(16.dp))
+                    }
+                    Text(
+                        text = item.quantity.toString(),
+                        fontWeight = FontWeight.Bold,
+                        color = CoralPrimary,
+                        modifier = Modifier.padding(horizontal = 4.dp)
                     )
-                }
-
-                Text(
-                    text = item.quantity.toString(),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    modifier = Modifier.padding(horizontal = 8.dp)
-                )
-
-                IconButton(
-                    onClick = onIncrement,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        Icons.Filled.Add,
-                        contentDescription = "Increase",
-                        modifier = Modifier.size(16.dp)
-                    )
+                    IconButton(onClick = onIncrement, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Filled.Add, contentDescription = "Increase", tint = CoralPrimary, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
-            // Subtotal
             Text(
                 text = "₹${item.price * item.quantity}",
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
+                style = MaterialTheme.typography.titleLarge
             )
 
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Delete button
-            IconButton(
-                onClick = onRemove,
-                modifier = Modifier.size(32.dp)
-            ) {
-                Icon(
-                    Icons.Filled.Delete,
-                    contentDescription = "Remove",
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(16.dp)
-                )
+            IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Filled.Delete, contentDescription = "Remove", tint = NonVegRed, modifier = Modifier.size(18.dp))
             }
         }
     }
