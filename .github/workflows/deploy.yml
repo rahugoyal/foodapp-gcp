@@ -1,17 +1,14 @@
 name: Deploy FoodApp Backend
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - "foodappbackend/**"
-      - ".github/workflows/deploy.yml"
+  # Manual trigger only until GCP_SA_KEY & runtime secrets are configured in GitHub Secrets.
+  # Automated PR checks live in ci.yml and free image publishing lives in publish-artifacts.yml.
   workflow_dispatch:
 
 env:
   PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
   REGION: ${{ secrets.GCP_REGION }}
-  REGISTRY: ${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/foodapp-repo
+  REGISTRY: ${{ secrets.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/foodapp
 
 jobs:
   deploy-user-service:
