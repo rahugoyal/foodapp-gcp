@@ -33,6 +33,7 @@ fun ProfileScreen(
     onNavigateToDelivery: () -> Unit,
     onNavigateToSupport: () -> Unit,
     onNavigateToAdmin: () -> Unit = {},
+    onNavigateToPreferences: () -> Unit = {},
     viewModel: ProfileViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -216,6 +217,20 @@ fun ProfileScreen(
                         Text("🛡️", fontSize = 18.sp)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Admin Approvals Mode", fontSize = 16.sp)
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    OutlinedButton(
+                        onClick = onNavigateToPreferences,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("🥗", fontSize = 18.sp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Food Preferences", fontSize = 16.sp)
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
