@@ -3,7 +3,7 @@ import json
 import asyncio
 from google.cloud import pubsub_v1
 
-PROJECT_ID   = os.getenv("PROJECT_ID", "foodapp-demo-2025")
+PROJECT_ID   = os.getenv("PROJECT_ID", "foodapp-519117")
 SUBSCRIPTION = os.getenv("PUBSUB_SUBSCRIPTION", "order-notifications-sub")
 
 main_loop = None

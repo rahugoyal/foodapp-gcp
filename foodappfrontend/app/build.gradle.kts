@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.google.services)
 }
 
 android {
@@ -95,4 +96,8 @@ dependencies {
 
 // Gemini Nano AICore
     implementation(libs.aicore)
+
+    // Firebase Cloud Messaging (Swiggy/Zomato-style push notifications)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 }

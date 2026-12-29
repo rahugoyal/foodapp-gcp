@@ -19,7 +19,7 @@ from jose import JWTError, jwt
 from datetime import datetime
 import json
 
-PROJECT_ID    = os.getenv("PROJECT_ID", "foodapp-demo-2025")
+PROJECT_ID    = os.getenv("PROJECT_ID", "foodapp-519117")
 PAYMENT_TOPIC = os.getenv("PAYMENT_TOPIC", "order-notifications")
 EVENT_BUS     = os.getenv("EVENT_BUS", "log").lower()
 
