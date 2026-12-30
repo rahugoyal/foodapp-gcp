@@ -35,6 +35,9 @@ A Swiggy/Zomato-style food ordering platform deployed on **Google Cloud Run (`as
 
 ## Architecture
 
+- **[Full System Architecture & Diagrams](docs/ARCHITECTURE.md)** — Mermaid diagrams for microservices, multi-agent tiered routing, order lifecycle, RBAC, and CI/CD.
+- **[LLMOps & Production Runbook](docs/LLMOPS_AND_RUNBOOK.md)** — 6 LLMOps pillars, eval scoreboard, GCP Monitoring queries, canary rollout/rollback, and troubleshooting.
+
 | Layer | Folder | Stack | Services |
 | --- | --- | --- | --- |
 | **Backend API** | `foodappbackend/` | FastAPI, SQLAlchemy, Redis, Nginx | `nginx-gateway`, `user`, `menu`, `cart`, `order`, `payment`, `delivery`, `websocket`, `notification` |
