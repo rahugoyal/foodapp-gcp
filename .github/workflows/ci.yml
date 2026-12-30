@@ -26,7 +26,7 @@ jobs:
           JWT_SECRET: ci-test-secret
           LLM_PROVIDER: litellm
         run: |
-          pip install --quiet bcrypt python-jose sqlalchemy python-dotenv psycopg2-binary fastapi pydantic
+          pip install --quiet bcrypt python-jose sqlalchemy python-dotenv "psycopg[binary]" fastapi pydantic
           python -m unittest discover -s foodappbackend/tests -p "test_*.py" -v
 
   agents-python-check:
