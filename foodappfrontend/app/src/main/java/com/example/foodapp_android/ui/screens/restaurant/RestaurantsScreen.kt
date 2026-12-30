@@ -112,7 +112,7 @@ fun RestaurantsScreen(
                 }
 
                 state.error != null -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                    Text(state.error!!, color = NonVegRed)
+                    Text(state.error.orEmpty(), color = NonVegRed)
                 }
 
                 state.restaurants.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

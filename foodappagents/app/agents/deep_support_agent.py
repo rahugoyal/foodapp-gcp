@@ -5,6 +5,7 @@ from app.agents.prompts import SUPPORT_SYSTEM_PROMPT
 from app.gateway.factory import get_chat_model
 from app.guardrails.middleware import build_agent_middleware
 from app.tools.a2a_tools import A2A_TOOLS
+from app.tools.booking_tools import BOOKING_TOOLS
 from app.tools.cart_tools import CART_TOOLS
 from app.tools.order_tools import ORDER_TOOLS
 from app.tools.payment_tools import PAYMENT_TOOLS
@@ -71,17 +72,23 @@ def get_deep_support_agent(checkpointer, menu_tools: list | None = None):
         {
             "name": "menu-cart-specialist",
             "description": (
-                "Searches live FoodApp menu categories and dishes (with price/veg filters), "
-                "reads customer profile, and views or updates the customer's cart."
+                "Discovers open restaurants and menus, checks/books/lists/cancels dining table reservations, "
+                "searches live FoodApp dishes (price/veg filters), views or updates the cart, places confirmed "
+                "cart orders, reads/updates/deletes customer food preferences and profile, and checks or "
+                "redeems loyalty reward points."
             ),
             "system_prompt": (
                 f"{SUPPORT_SYSTEM_PROMPT}\n\n"
-                "ROLE: Menu & Cart Specialist. Always call search_dishes/get_menu_item for live prices "
-                "and availability — never guess menu prices. Before adding to cart, confirm the item "
-                "exists via search_dishes and use its exact item_id."
+                "ROLE: Menu, Restaurants, Bookings, Cart, Preferences & Rewards Specialist. "
+                "Always call live tools (search_restaurants, get_restaurant_menu, search_dishes, get_menu_item, "
+                "get_table_slots, get_my_bookings, get_my_rewards, get_my_preferences) — never guess prices, "
+                "availability, slot status, or points. "
+                "For write actions that commit money or reservations (place_cart_order, book_table, "
+                "cancel_table_booking, redeem_rewards), ALWAYS call with confirmed=False first to show a clear "
+                "preview and wait for explicit customer confirmation before calling with confirmed=True."
             ),
             "model": fast_model,
-            "tools": list(menu_tools or []) + CART_TOOLS + USER_TOOLS,
+            "tools": list(menu_tools or []) + BOOKING_TOOLS + CART_TOOLS + USER_TOOLS,
             "middleware": subagent_retry,
         },
     ]
@@ -93,7 +100,11 @@ def get_deep_support_agent(checkpointer, menu_tools: list | None = None):
             "You are the Lead FoodApp Support Supervisor. "
             "For multi-part questions, decompose the request and delegate each part "
             "to the right subagent using the `task` tool: "
-            "`order-specialist`, `payment-specialist`, `policy-specialist`, or `menu-cart-specialist`. "
+            "`order-specialist` (orders, delivery tracking, cancellation, restaurant kitchen A2A), "
+            "`payment-specialist` (payments, refunds), "
+            "`policy-specialist` (official FoodApp policies & FAQs), or "
+            "`menu-cart-specialist` (restaurants, dishes, table slots/booking/cancel, cart, checkout, "
+            "profile, food preferences, loyalty rewards & point redemption). "
             "When sub-tasks are genuinely independent reads (e.g., checking order status AND refund policy), "
             "call multiple `task` tools in parallel in a single turn. "
             "Keep dependent steps sequential (e.g., search_dishes before add_to_cart, or check order before cancelling). "

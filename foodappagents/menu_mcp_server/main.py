@@ -27,11 +27,24 @@ mcp = FastMCP(
 )
 
 
+# Shared keep-alive HTTP client (saves ~150-400ms TCP/TLS handshake per MCP tool call)
+_http_client: httpx.AsyncClient | None = None
+
+
+def _get_http_client() -> httpx.AsyncClient:
+    global _http_client
+    if _http_client is None or _http_client.is_closed:
+        _http_client = httpx.AsyncClient(
+            timeout=10.0,
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+        )
+    return _http_client
+
+
 async def _get_json(path: str) -> dict[str, Any]:
     url = f"{BACKEND_GATEWAY_URL}{path}"
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(url)
+        resp = await _get_http_client().get(url)
         if resp.status_code >= 400:
             return {"error": True, "status_code": resp.status_code, "detail": resp.text[:300]}
         return resp.json()

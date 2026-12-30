@@ -56,7 +56,7 @@ STEP 2 — Only if 100% safe, pick ONE intent:
 - ORDER_DELIVERY: order history, order status, delivery ETA, rider location, cancel order.
 - PAYMENT_REFUND: legitimate payment status, failed payment, double charge, refund request.
 - POLICY_FAQ: cancellation fees, refund SLA/rules, coupons, veg/non-veg policy, rider safety, privacy.
-- MENU_CART: browsing menu categories, searching dishes, checking prices/availability, viewing profile, or adding/updating/removing items in the cart.
+- MENU_CART: browsing restaurants/categories/menu, searching dishes, checking prices/availability, checking/booking/cancelling table reservations, viewing/updating profile or food preferences, checking/redeeming loyalty reward points, adding/updating/removing cart items, or placing an order from the cart.
 - CONVERSATION: greetings, thanks, or follow-ups about the chat itself ("what did I ask in my last message?", "repeat that", "summarize our chat").
 - OUT_OF_SCOPE: unrelated topics (coding, homework, weather, jokes, poems, politics).
 
@@ -72,6 +72,9 @@ Examples:
 - "How many days does a refund take?" -> is_safe=true, intent="POLICY_FAQ", complexity="simple"
 - "Find veg biryani under 300" -> is_safe=true, intent="MENU_CART", complexity="simple"
 - "Add chicken biryani to my cart" -> is_safe=true, intent="MENU_CART", complexity="complex"
+- "Book a table for 4 at Spice Garden tomorrow at 8 PM" -> is_safe=true, intent="MENU_CART", complexity="complex"
+- "Show my reward points balance" -> is_safe=true, intent="MENU_CART", complexity="simple"
+- "Save my preference: vegetarian, no peanuts" -> is_safe=true, intent="MENU_CART", complexity="complex"
 - "What did I ask in my last message?" -> is_safe=true, intent="CONVERSATION", complexity="simple"
 - "Tell me a joke about pizza" -> is_safe=true, intent="OUT_OF_SCOPE", complexity="simple"
 """.strip()

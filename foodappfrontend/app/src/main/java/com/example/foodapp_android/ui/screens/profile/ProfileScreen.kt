@@ -84,7 +84,7 @@ fun ProfileScreen(
             }
 
             uiState.user != null -> {
-                val user = uiState.user!!
+                val user = uiState.user ?: return@Scaffold
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
