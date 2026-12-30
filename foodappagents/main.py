@@ -16,14 +16,25 @@ logger = get_logger(__name__)
 
 @asynccontextmanager
 async def _open_checkpointer(database_url: str):
-    """Use durable Neon AsyncPostgresSaver when available, else fallback to SQLite."""
+    """Use durable Neon AsyncPostgresSaver with auto-reconnecting pool when available."""
     if database_url:
         try:
             from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+            from psycopg_pool import AsyncConnectionPool
 
-            async with AsyncPostgresSaver.from_conn_string(database_url) as saver:
+            async with AsyncConnectionPool(
+                conninfo=database_url,
+                min_size=1,
+                max_size=5,
+                kwargs={"autocommit": True, "prepare_threshold": 0},
+                check=AsyncConnectionPool.check_connection,
+            ) as pool:
+                saver = AsyncPostgresSaver(pool)
                 await saver.setup()
-                logger.info("checkpointer_backend_selected", extra={"extra_data": {"backend": "postgres"}})
+                logger.info(
+                    "checkpointer_backend_selected",
+                    extra={"extra_data": {"backend": "postgres_pool"}},
+                )
                 yield saver
                 return
         except Exception as exc:

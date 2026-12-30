@@ -55,17 +55,20 @@ async def _format_my_cart() -> str:
     data = await backend_request("GET", f"/api/cart/{user.user_id}")
     if data.get("error"):
         return "I couldn't fetch your cart right now. Please open the Cart tab in the app."
-    cart = data.get("cart", {}) if isinstance(data, dict) else {}
-    items = cart.get("items", []) if isinstance(cart, dict) else []
+    cart = data.get("cart", data) if isinstance(data, dict) else {}
+    raw_items = cart.get("items") or {}
+    items = list(raw_items.values()) if isinstance(raw_items, dict) else list(raw_items)
     if not items:
         return "Your cart is currently empty."
     lines = ["Here's what's in your cart:"]
     for item in items:
+        if not isinstance(item, dict):
+            continue
         name = item.get("name", "Item")
         qty = item.get("quantity", 1)
         price = item.get("price", 0)
         lines.append(f"• {qty}x {name} — ₹{price}")
-    total = cart.get("total_amount")
+    total = cart.get("total", cart.get("total_amount"))
     if total is not None:
         lines.append(f"Total: ₹{total}")
     return "\n".join(lines)
