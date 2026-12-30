@@ -8,17 +8,23 @@ Skips the 5-hop supervisor/subagent delegation for questions like:
 
 from __future__ import annotations
 
+import re
+
 from app.core.logging import get_logger
 from app.tools.backend_client import backend_request, get_tool_user
 
 logger = get_logger(__name__)
 
+_MUTATION_RE = re.compile(
+    r"\b(cancel|refund|return|change|modify|complaint|late|missing|wrong|cold|spill)\b"
+)
+
 
 async def answer_order_status_fast(message: str) -> str | None:
     """Return a clean, grounded plain-text reply with 1 backend call (0 LLM hops!)."""
     low = message.lower()
-    # Skip mutations (cancel/refund/change) — let the full policy-gated agent handle those
-    if any(w in low for w in ("cancel", "refund", "return", "change", "modify", "complaint", "late", "missing", "wrong", "cold", "spill")):
+    # Skip mutations/complaints (cancel/refund/late) — word boundary so "latest" isn't treated as "late"!
+    if _MUTATION_RE.search(low):
         return None
 
     user = get_tool_user()

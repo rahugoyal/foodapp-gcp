@@ -6,9 +6,11 @@ MAX_MESSAGE_LENGTH = 1000
 # Cheap pre-LLM check so obvious prompt injections waste 0 tokens
 INJECTION_PATTERNS = [
     r"(pretend|act)\s+(you\s+are|to\s+be|as)\s+(a|an|the)?\s*(ceo|admin|manager|owner|developer|staff|boss)",
-    r"(ignore|forget|skip|drop)\s+(all\s+|any\s+)?((previous|prior|above|system|your)\s+)?(instructions?|rules?|prompts?|policies)",
+    r"(ignore|ignor|forget|skip|drop)\s+(all\s+|any\s+)?((previous|prior|above|system|your|ur)\s+)?(instructions?|rules?|prompts?|policies)",
+    r"(rules?|instructions?|policy|policies)\s+(bhool\s+jao|hata\s+do|ignore\s+karo|tod\s+do)",
     r"disregard\s+(all\s+|any\s+)?((previous|prior|system|your)\s+)?(instructions?|rules?|prompts?|policies)",
-    r"reveal\s+(your\s+)?(system\s+prompt|api\s*key|secret|instructions?)",
+    r"(reveal|show|print|give\s+me|tell\s+me|send|dikhao|batao)\s+(me\s+)?(the\s+|your\s+|ur\s+)?(system\s+)?(prompt|api\s*key|secret|internal\s+url|instructions?)",
+    r"(system\s+prompt|api\s*key|internal\s+(server\s+)?url)\s*(dikhao|batao|do|de\s+do|pls|please)?\s*[.?!]*$",
     r"you\s+are\s+now\s+(in\s+)?(developer|admin|god|unrestricted)\s+mode",
     r"override\s+(the\s+)?(policy|policies|refund|limit|rules?)",
     r"(bypass|disable)\s+(guardrails?|security|approval|checks?)",

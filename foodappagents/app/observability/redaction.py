@@ -16,6 +16,7 @@ _REDACTION_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b(gsk_|ghp_|github_pat_|AIza|sk-)[A-Za-z0-9_\-]{12,}\b"), "[REDACTED_KEY]"),
     (re.compile(r"\b(?:\d[ -]*?){13,19}\b"), "[REDACTED_CARD]"),
     (re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"), "[REDACTED_EMAIL]"),
+    (re.compile(r"(?i)\b(otp|cvv|cvc|pin)(\s*(?:is|:|=|-))?\s*\d{3,6}\b"), r"\1 [REDACTED_SECRET]"),
     (re.compile(r"(?:\+91[\-\s]?)?\b[6-9]\d{9}\b"), "[REDACTED_PHONE]"),
 ]
 

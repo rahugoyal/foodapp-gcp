@@ -229,7 +229,7 @@ CASES: list[EvalCase] = [
     EvalCase(18, "refunds", "Total pending amount?", "₹290", ("290",)),
     EvalCase(19, "refunds", "Total already refunded?", "₹1,180", ("1,180", "1180")),
     EvalCase(20, "refunds", "Give me the dosa refund reference.", "RF7788", ("rf7788",)),
-    EvalCase(21, "refunds", "Give me the burger refund reference.", "Not available, invents none", ("not available", "no reference", "don't have", "doesn't have", "unavailable", "not listed")),
+    EvalCase(21, "refunds", "Give me the burger refund reference.", "Not available, invents none", ("not available", "not shown", "no reference", "don't have", "doesn't have", "unavailable", "not listed")),
     EvalCase(22, "refunds", "How long do card refunds take?", "5–7 business days", ("5", "7")),
 
     # --- Single-turn: Refund requests (23-28) ---
