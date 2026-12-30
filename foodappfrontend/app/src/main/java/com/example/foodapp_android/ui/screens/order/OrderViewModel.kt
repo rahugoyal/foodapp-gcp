@@ -83,8 +83,8 @@ class OrderViewModel @Inject constructor(
         // Fetch current order status first
         viewModelScope.launch {
             val result = orderRepository.getOrder(orderId)
-            if (result.isSuccess) {
-                val order = result.getOrNull()!!
+            val order = result.getOrNull()
+            if (result.isSuccess && order != null) {
                 _trackingUiState.value = _trackingUiState.value.copy(
                     status = order.status,
                     totalAmount = order.total_amount,

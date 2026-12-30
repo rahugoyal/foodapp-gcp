@@ -43,6 +43,20 @@ def _map_error_code(status_code: int) -> str:
     return "BACKEND_ERROR"
 
 
+# Shared connection-pooled client (reuses TCP/TLS keep-alive across tool calls -> saves ~150-400ms/call)
+_shared_client: httpx.AsyncClient | None = None
+
+
+def _get_shared_client(timeout_seconds: float) -> httpx.AsyncClient:
+    global _shared_client
+    if _shared_client is None or _shared_client.is_closed:
+        _shared_client = httpx.AsyncClient(
+            timeout=timeout_seconds,
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+        )
+    return _shared_client
+
+
 async def backend_request(
     method: str,
     path: str,
@@ -61,8 +75,8 @@ async def backend_request(
     url = f"{settings.backend_gateway_url}{path}"
 
     try:
-        async with httpx.AsyncClient(timeout=settings.backend_timeout_seconds) as client:
-            resp = await client.request(method, url, headers=headers, json=json_body)
+        client = _get_shared_client(settings.backend_timeout_seconds)
+        resp = await client.request(method, url, headers=headers, json=json_body)
     except httpx.TimeoutException:
         logger.warning(
             "backend_tool_timeout",

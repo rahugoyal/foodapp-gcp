@@ -95,8 +95,8 @@ class CartViewModel @Inject constructor(
             // Just send user_id and delivery_address
             val result = orderRepository.placeOrder("Default Address")
 
-            if (result.isSuccess) {
-                val order = result.getOrNull()!!
+            val order = result.getOrNull()
+            if (result.isSuccess && order != null) {
                 _uiState.value = _uiState.value.copy(
                     isPlacingOrder = false,
                     cart = null,

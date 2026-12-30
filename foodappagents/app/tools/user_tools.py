@@ -50,4 +50,47 @@ async def get_my_rewards() -> dict:
     return await backend_request("GET", "/api/users/rewards")
 
 
-USER_TOOLS = [get_profile, get_my_preferences, update_my_preferences, delete_my_preferences, get_my_rewards]
+@tool
+async def redeem_rewards(points: int, confirmed: bool = False) -> dict:
+    """
+    Redeem loyalty points for a discount coupon (minimum 50 points, 1 point = ₹1 off).
+    Always preview with confirmed=False first and only pass confirmed=True after user confirmation.
+    """
+    if points < 50:
+        return {"error": True, "detail": "Minimum 50 points required to redeem."}
+
+    rewards = await backend_request("GET", "/api/users/rewards")
+    if rewards.get("error"):
+        return rewards
+
+    balance = int(rewards.get("points_balance", 0))
+    if balance < points:
+        return {
+            "error": True,
+            "detail": f"Insufficient points (your balance is {balance}, requested {points}).",
+        }
+
+    if not confirmed:
+        return {
+            "confirmation_required": True,
+            "points_to_redeem": points,
+            "discount_inr": points,
+            "remaining_balance": balance - points,
+            "message": f"Please confirm redeeming {points} points for a ₹{points} off coupon.",
+        }
+
+    return await backend_request(
+        "POST",
+        "/api/users/rewards/redeem",
+        json_body={"points": points},
+    )
+
+
+USER_TOOLS = [
+    get_profile,
+    get_my_preferences,
+    update_my_preferences,
+    delete_my_preferences,
+    get_my_rewards,
+    redeem_rewards,
+]
