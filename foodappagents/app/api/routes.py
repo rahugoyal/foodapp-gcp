@@ -792,6 +792,7 @@ async def chat_stream(
 
                 if kind == "on_chat_model_start":
                     model_step += 1
+                    in_think_block = False
                     role = "supervisor" if active_tool_depth == 0 else "subagent"
                     logger.info(
                         "agent_trace_step",
