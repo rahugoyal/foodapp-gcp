@@ -64,10 +64,10 @@ def build_agent_middleware(
         # 3. Automatic exponential-backoff retry on transient LLM errors (429 / timeout)
         ModelRetryMiddleware(max_retries=2, backoff_factor=2.0, initial_delay=1.0),
 
-        # 4. Compact long chats using your faster 20b model (saves free-tier tokens!)
+        # 4. Compact long chats using your faster model (saves free-tier tokens!)
         SummarizationMiddleware(
             model=fast_llm,
-            trigger=("messages", 12),
+            trigger=("messages", 20),
             keep=("messages", 6),
         ),
     ]

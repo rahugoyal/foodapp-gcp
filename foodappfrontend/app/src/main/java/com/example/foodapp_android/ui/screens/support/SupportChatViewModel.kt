@@ -224,6 +224,10 @@ class SupportChatViewModel @Inject constructor(
                                     }
                                 }
 
+                                "token_reset" -> {
+                                    _uiState.value = _uiState.value.copy(streamingReply = "")
+                                }
+
                                 "token" -> {
                                     val tokenText = json.optString("text", "")
                                     if (tokenText.isNotEmpty()) {
