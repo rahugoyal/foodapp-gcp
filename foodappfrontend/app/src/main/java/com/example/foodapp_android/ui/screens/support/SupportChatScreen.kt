@@ -232,7 +232,7 @@ fun SupportChatScreen(
                         modifier = Modifier.widthIn(max = 300.dp)
                     ) {
                         Text(
-                            text = msg.text,
+                            text = msg.text.replace("**", ""),
                             fontSize = 14.sp,
                             color = when {
                                 msg.isUser -> MaterialTheme.colorScheme.onPrimary
@@ -282,7 +282,7 @@ private fun AiActivityBubble(streamingReply: String) {
         ) {
             if (streamingReply.isNotEmpty()) {
                 Text(
-                    text = "$streamingReply▌",
+                    text = "${streamingReply.replace("**", "")}▌",
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)

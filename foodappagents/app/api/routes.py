@@ -16,6 +16,7 @@ from langgraph.types import Command
 from app.agents.classifier import classify_message
 from app.agents.rule_based_router import try_fast_route
 from app.agents.policy_faq_responder import answer_policy_faq_fast
+from app.agents.order_status_responder import answer_order_status_fast
 from app.agents.conversation_responder import answer_conversation_fast
 from app.api.schemas import ChatRequest, ChatResponse
 from app.cache.faq_cache import get_faq_cache
@@ -40,13 +41,16 @@ _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
 
 
 def _strip_thinking(text: str) -> str:
-    """Strip internal <think>...</think> reasoning blocks before showing replies to customers."""
-    if "<think" not in text.lower():
-        return text
-    cleaned = _THINK_BLOCK_RE.sub("", text)
-    # Also drop any unclosed trailing <think>... block
+    """Strip internal <think>...</think> reasoning blocks, middleware summaries, and raw ** markdown."""
+    cleaned = text
     if "<think" in cleaned.lower():
-        cleaned = re.split(r"<think[^>]*>", cleaned, maxsplit=1, flags=re.IGNORECASE)[0]
+        cleaned = _THINK_BLOCK_RE.sub("", cleaned)
+        if "<think" in cleaned.lower():
+            cleaned = re.split(r"<think[^>]*>", cleaned, maxsplit=1, flags=re.IGNORECASE)[0]
+    if "<reasoning" in cleaned.lower():
+        cleaned = re.sub(r"<reasoning>.*?</reasoning>", "", cleaned, flags=re.IGNORECASE | re.DOTALL)
+    # Never leak raw Markdown bold asterisks on mobile plain-text bubbles
+    cleaned = cleaned.replace("**", "")
     return cleaned.strip()
 
 
@@ -57,9 +61,19 @@ def _extract_reply(result: dict[str, Any]) -> str:
     last_content = _strip_thinking(str(getattr(messages[-1], "content", "")).strip())
     if not last_content:
         return "Done."
-    # Never expose raw provider errors, org IDs, or billing URLs to customers
+    # Never expose raw provider errors, org IDs, rate-limit messages, or billing URLs to customers
     low = last_content.lower()
-    if "model call failed after" in low or "ratelimiterror" in low or "console.groq.com" in low:
+    if any(
+        marker in low
+        for marker in (
+            "model call failed after",
+            "ratelimiterror",
+            "rate limit reached",
+            "tokens per minute",
+            "console.groq.com",
+            "need more tokens",
+        )
+    ):
         logger.warning("masked_raw_llm_error_reply", extra={"extra_data": {"raw": last_content[:300]}})
         return (
             "Our AI assistant is briefly busy right now. "
@@ -680,7 +694,30 @@ async def chat_stream(
                 )
                 return
 
-        # Stage 2c: Lightweight fast-model path for simple CONVERSATION follow-ups
+        # Stage 2c: Tier 1 zero-LLM-hop fast path for simple read-only ORDER_DELIVERY lookups (~200ms vs ~20s!)
+        if triage.intent == "ORDER_DELIVERY" and triage.complexity == "simple":
+            order_reply = await answer_order_status_fast(guard.text)
+            if order_reply:
+                latency_ms = int((time.perf_counter() - start) * 1000)
+                get_metrics().record_request("tier1_order", latency_ms)
+                append_chat_message(user.user_id, thread_id, order_reply, is_user=False, status="completed")
+                logger.info(
+                    "tier1_order_completed",
+                    extra={"extra_data": {"thread_id": thread_id, "latency_ms": latency_ms}},
+                )
+                yield _sse_event(
+                    {
+                        "type": "done",
+                        "trace_id": trace_id,
+                        "thread_id": thread_id,
+                        "status": "completed",
+                        "reply": order_reply,
+                        "pending_actions": [],
+                    }
+                )
+                return
+
+        # Stage 2d: Lightweight fast-model path for simple CONVERSATION follow-ups
         if triage.intent == "CONVERSATION" and triage.complexity == "simple":
             conv_reply = await answer_conversation_fast(guard.text, get_chat_history(user.user_id)["messages"])
             if conv_reply:
@@ -773,6 +810,10 @@ async def chat_stream(
 
                 elif kind == "on_tool_start":
                     active_tool_depth += 1
+                    # Clear any pre-tool planning/reasoning text that may have streamed
+                    if streamed_tokens:
+                        streamed_tokens.clear()
+                        yield _sse_event({"type": "token_reset"})
                     tool_input = data.get("input")
                     summary = _summarize_tool_input(name, tool_input)
                     logger.info(
@@ -807,20 +848,46 @@ async def chat_stream(
                             yield ev
 
                 elif kind == "on_chat_model_stream" and active_tool_depth == 0:
+                    # NEVER stream internal middleware LLM calls (e.g. SummarizationMiddleware!)
+                    meta = event.get("metadata") or {}
+                    lg_node = str(meta.get("langgraph_node", "")).lower()
+                    if "summariz" in lg_node or "middleware" in lg_node:
+                        continue
                     chunk = data.get("chunk")
                     if chunk is None or getattr(chunk, "tool_call_chunks", None):
                         continue
                     content = getattr(chunk, "content", "")
                     if isinstance(content, str) and content:
-                        # Strip internal <think>...</think> reasoning tokens in real time
-                        if "<think>" in content.lower():
+                        low_c = content.lower()
+                        if "<think>" in low_c or "<reasoning>" in low_c:
                             in_think_block = True
                         if in_think_block:
-                            if "</think>" in content.lower():
+                            if "</think>" in low_c:
                                 in_think_block = False
                                 content = re.split(r"</think>", content, maxsplit=1, flags=re.IGNORECASE)[-1]
+                            elif "</reasoning>" in low_c:
+                                in_think_block = False
+                                content = re.split(r"</reasoning>", content, maxsplit=1, flags=re.IGNORECASE)[-1]
                             else:
                                 continue
+                        # Never stream internal session summary headers or raw rate-limit errors
+                        if any(
+                            m in low_c
+                            for m in (
+                                "## session intent",
+                                "## summary",
+                                "rate limit reached",
+                                "tokens per minute",
+                                "console.groq.com",
+                                "ratelimiterror",
+                            )
+                        ):
+                            in_think_block = True
+                            if streamed_tokens:
+                                streamed_tokens.clear()
+                                yield _sse_event({"type": "token_reset"})
+                            continue
+                        content = content.replace("**", "")
                         if content:
                             streamed_tokens.append(content)
                             yield _sse_event({"type": "token", "text": content})

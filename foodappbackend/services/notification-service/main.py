@@ -8,6 +8,7 @@ tray push notifications via FCM even when the app is closed or locked.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 from contextlib import asynccontextmanager
@@ -15,7 +16,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -77,7 +78,7 @@ def _lookup_fcm_token(user_id: str) -> Optional[str]:
             user=DB_USER,
             password=DB_PASSWORD,
             sslmode=DB_SSLMODE,
-            connect_timeout=5,
+            connect_timeout=15,
         ) as conn, conn.cursor() as cur:
             cur.execute("SELECT fcm_token FROM users WHERE user_id = %s", (user_id,))
             row = cur.fetchone()
@@ -198,6 +199,34 @@ def send_notification(req: NotificationRequest):
     notification_log.append(entry)
     print(f"[NOTIFICATION:{req.channel}] Order {req.order_id} ({req.status}) pushed={pushed}")
     return {"status": "sent", "notification": entry}
+
+
+@app.post("/pubsub/push")
+async def pubsub_push(request: Request):
+    """HTTP push endpoint for GCP Pub/Sub (wakes Cloud Run even from minScale=0!)."""
+    try:
+        envelope = await request.json()
+        raw_data = envelope.get("message", {}).get("data", "")
+        if not raw_data:
+            return {"status": "ignored", "reason": "empty message"}
+        data = json.loads(base64.b64decode(raw_data).decode("utf-8"))
+        user_id = str(data.get("user_id") or "")
+        order_id = str(data.get("order_id") or "")
+        status = str(data.get("status") or "")
+        custom_msg = data.get("message")
+        pushed = send_fcm_push(user_id, order_id, status, custom_msg) if user_id else False
+        notification_log.append({
+            "received_at": datetime.now(timezone.utc).isoformat(),
+            "order_id": order_id,
+            "user_id": user_id,
+            "status": status,
+            "fcm_sent": pushed,
+            "via": "pubsub_http_push",
+        })
+        return {"status": "ok", "order_id": order_id, "fcm_sent": pushed}
+    except Exception as exc:
+        print(f"[PUBSUB-HTTP-PUSH] Error: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc))
 
 
 @app.get("/notifications")
