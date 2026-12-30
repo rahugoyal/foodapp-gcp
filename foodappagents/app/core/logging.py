@@ -5,6 +5,8 @@ import sys
 from datetime import datetime, timezone
 from typing import Any
 
+from app.observability.redaction import redact_text, redact_value
+
 # Async-safe per-request context (isolated per concurrent request)
 trace_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("trace_id", default="-")
 user_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("user_id", default="-")
@@ -22,25 +24,26 @@ def get_trace_id() -> str:
 
 
 class JsonFormatter(logging.Formatter):
-    """Formats every log record as a single JSON line."""
+    """Formats every log record as a single PII-redacted JSON line (Cloud Logging native)."""
 
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
+            # Cloud Logging natively parses "severity" for filtering & alerting
+            "severity": record.levelname,
             "level": record.levelname,
             "logger": record.name,
-            "message": record.getMessage(),
+            "message": redact_text(record.getMessage()),
             "trace_id": trace_id_var.get(),
             "user_id": user_id_var.get(),
         }
 
-        # Include optional extra fields passed via logger.info("...", extra={"event": ...})
         extra_data = getattr(record, "extra_data", None)
         if isinstance(extra_data, dict):
-            payload.update(extra_data)
+            payload.update(redact_value(extra_data))
 
         if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
+            payload["exception"] = redact_text(self.formatException(record.exc_info))
 
         return json.dumps(payload)
 

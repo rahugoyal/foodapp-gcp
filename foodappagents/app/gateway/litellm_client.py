@@ -5,11 +5,38 @@ from langchain_litellm import ChatLiteLLM
 from app.core.config import Settings
 from app.core.logging import get_logger
 from app.gateway.base import BaseLLMProvider, ModelTier
+from app.observability.metrics import get_metrics
 
 logger = get_logger(__name__)
 
 # Ignore provider-specific optional parameters when routing/falling back across providers
 litellm.drop_params = True
+
+_fallback_hook_registered = False
+
+
+def _on_litellm_success(kwargs: dict, completion_response: object, start_time: object, end_time: object) -> None:
+    """Detect when LiteLLM served the reply from a fallback model instead of the primary."""
+    requested = str(kwargs.get("model") or "").strip().lower()
+    served = str(getattr(completion_response, "model", "") or "").strip().lower()
+    # LiteLLM often strips provider prefix on served model (e.g. "gemini/gemini-2.5-flash" -> "gemini-2.5-flash")
+    requested_base = requested.split("/", 1)[-1]
+    served_base = served.split("/", 1)[-1]
+    if requested_base and served_base and served_base != requested_base:
+        get_metrics().record_fallback()
+        logger.warning(
+            "llm_fallback_used",
+            extra={"extra_data": {"requested_model": requested, "served_model": served}},
+        )
+
+
+def _register_fallback_hook() -> None:
+    global _fallback_hook_registered
+    if _fallback_hook_registered:
+        return
+    if _on_litellm_success not in litellm.success_callback:
+        litellm.success_callback.append(_on_litellm_success)
+    _fallback_hook_registered = True
 
 
 class LiteLLMProvider(BaseLLMProvider):
@@ -17,6 +44,7 @@ class LiteLLMProvider(BaseLLMProvider):
 
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
+        _register_fallback_hook()
 
     def _build_model(
         self,

@@ -21,6 +21,10 @@ jobs:
           python-version: "3.11"
       - name: Compile backend Python sources
         run: python -m compileall -q foodappbackend/services foodappbackend/shared
+      - name: Run offline RBAC & idempotency contract tests
+        run: |
+          pip install --quiet bcrypt python-jose sqlalchemy python-dotenv
+          python -m unittest discover -s foodappbackend/tests -p "test_*.py" -v
 
   agents-python-check:
     name: Agents Syntax & Deterministic Checks
@@ -32,19 +36,15 @@ jobs:
           python-version: "3.11"
       - name: Compile agent Python sources
         run: python -m compileall -q foodappagents/app foodappagents/menu_mcp_server foodappagents/restaurant_agent foodappagents/evals foodappagents/main.py
-      - name: Verify deterministic guardrails & policy gates (offline)
+      - name: Run offline LLMOps, safety & order-creation tests
         working-directory: foodappagents
         env:
           JWT_SECRET: ci-test-secret
           ADMIN_API_KEY: ci-test-admin-key
           LLM_PROVIDER: litellm
         run: |
-          python - <<'EOF'
-          import ast, pathlib
-          for path in sorted(pathlib.Path("app").rglob("*.py")):
-              ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-          print("All agent AST checks passed.")
-          EOF
+          pip install --quiet pydantic pydantic-settings python-dotenv PyJWT httpx langchain-core fastapi psycopg-binary
+          python -m unittest discover -s tests -p "test_*.py" -v
 
   android-build:
     name: Android Unit Tests & Debug APK
