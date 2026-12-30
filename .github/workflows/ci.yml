@@ -23,7 +23,7 @@ jobs:
         run: python -m compileall -q foodappbackend/services foodappbackend/shared
       - name: Run offline RBAC & idempotency contract tests
         run: |
-          pip install --quiet bcrypt python-jose sqlalchemy python-dotenv
+          pip install --quiet bcrypt python-jose sqlalchemy python-dotenv psycopg2-binary fastapi pydantic
           python -m unittest discover -s foodappbackend/tests -p "test_*.py" -v
 
   agents-python-check:
@@ -43,7 +43,7 @@ jobs:
           ADMIN_API_KEY: ci-test-admin-key
           LLM_PROVIDER: litellm
         run: |
-          pip install --quiet pydantic pydantic-settings python-dotenv PyJWT httpx langchain-core fastapi psycopg-binary
+          pip install --quiet pydantic python-dotenv python-jose httpx langchain-core fastapi
           python -m unittest discover -s tests -p "test_*.py" -v
 
   android-build:
