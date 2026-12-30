@@ -26,6 +26,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.example.foodapp_android.data.model.MenuItem
 import com.example.foodapp_android.ui.components.DietaryIndicator
@@ -46,6 +49,18 @@ fun MenuScreen(
     var searchQuery by remember { mutableStateOf("") }
     var vegOnly by remember { mutableStateOf(false) }
     var sortOption by remember { mutableStateOf("default") }
+
+    // Refresh cart count whenever user returns to Menu (e.g. after placing an order)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.loadCartCount()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // Clear only errors via snackbar — floating cart bar already confirms item adds!
     LaunchedEffect(uiState.errorMessage) {

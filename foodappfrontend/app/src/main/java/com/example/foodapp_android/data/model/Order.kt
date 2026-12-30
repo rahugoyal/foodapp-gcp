@@ -34,3 +34,19 @@ data class UpdateOrderStatusRequest(
     val order_id: String,
     val status: String
 )
+
+data class TableBookingItem(
+    val booking_id: String,
+    val restaurant_id: String = "",
+    val restaurant_name: String = "",
+    val guest_name: String = "",
+    val booking_date: String = "",
+    val time_slot: String = "",
+    val party_size: Int = 2,
+    val status: String = "CONFIRMED"
+)
+
+data class MyBookingsResponse(
+    val count: Int = 0,
+    val bookings: List<TableBookingItem> = emptyList()
+)

@@ -30,10 +30,6 @@ fun PaymentScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    LaunchedEffect(uiState.paymentSuccess) {
-        if (uiState.paymentSuccess) onPaymentSuccess(orderId)
-    }
-
     Scaffold(
         topBar = {
             TopAppBar(
@@ -86,9 +82,12 @@ fun PaymentScreen(
                         ) {
                             Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = VegGreen, modifier = Modifier.size(64.dp))
                             Spacer(Modifier.height(10.dp))
-                            Text("Payment Successful!", style = MaterialTheme.typography.headlineMedium, color = VegGreen)
+                            Text("Order Confirmed!", style = MaterialTheme.typography.headlineMedium, color = VegGreen)
                             Spacer(Modifier.height(4.dp))
-                            Text("Redirecting to live tracking...", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "Payment successful! Tap below to track your order live.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -137,6 +136,11 @@ fun PaymentScreen(
                 ) {
                     Text("Try Again", fontWeight = FontWeight.Bold)
                 }
+
+                PaymentStep.SUCCESS -> PrimaryActionButton(
+                    text = "Track Order Live",
+                    onClick = { onPaymentSuccess(orderId) }
+                )
 
                 else -> {}
             }

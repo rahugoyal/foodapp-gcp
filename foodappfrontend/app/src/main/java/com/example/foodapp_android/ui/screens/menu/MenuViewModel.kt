@@ -123,7 +123,7 @@ class MenuViewModel @Inject constructor(
         }
     }
 
-    private fun loadCartCount() {
+    fun loadCartCount() {
         viewModelScope.launch {
             val result = cartRepository.getCart()
             if (result.isSuccess) {

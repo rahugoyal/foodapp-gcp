@@ -2,7 +2,9 @@ package com.example.foodapp_android.ui.screens.order
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.foodapp_android.data.api.ApiService
 import com.example.foodapp_android.data.model.Order
+import com.example.foodapp_android.data.model.TableBookingItem
 import com.example.foodapp_android.data.repository.OrderRepository
 import com.example.foodapp_android.utils.Constants
 import com.example.foodapp_android.utils.TokenManager
@@ -20,6 +22,7 @@ import javax.inject.Inject
 data class OrderUiState(
     val isLoading: Boolean = false,
     val orders: List<Order> = emptyList(),
+    val bookings: List<TableBookingItem> = emptyList(),
     val errorMessage: String? = null
 )
 
@@ -37,6 +40,7 @@ data class TrackingUiState(
 @HiltViewModel
 class OrderViewModel @Inject constructor(
     private val orderRepository: OrderRepository,
+    private val apiService: ApiService,
     private val tokenManager: TokenManager
 ) : ViewModel() {
 
@@ -51,6 +55,23 @@ class OrderViewModel @Inject constructor(
 
     init {
         loadOrders()
+        loadBookings()
+    }
+
+    fun loadBookings() {
+        val token = tokenManager.getAccessToken() ?: return
+        viewModelScope.launch {
+            try {
+                val resp = apiService.getMyBookings("Bearer $token")
+                if (resp.isSuccessful) {
+                    _orderUiState.value = _orderUiState.value.copy(
+                        bookings = resp.body()?.bookings ?: emptyList()
+                    )
+                }
+            } catch (_: Exception) {
+                // Keep orders visible even if bookings fetch fails
+            }
+        }
     }
 
     fun loadOrders() {

@@ -110,16 +110,18 @@ async def place_cart_order(
         return {"error": True, "detail": "Please provide a valid delivery address."}
 
     user = get_tool_user()
-    cart = await backend_request("GET", f"/api/cart/{user.user_id}")
-    if cart.get("error"):
-        return cart
+    resp = await backend_request("GET", f"/api/cart/{user.user_id}")
+    if resp.get("error"):
+        return resp
 
-    raw_items = cart.get("items") or {}
+    # cart-service wraps items/total inside {"cart": {"items": {...}, "total": ...}}
+    cart_data = resp.get("cart") if isinstance(resp.get("cart"), dict) else resp
+    raw_items = cart_data.get("items") or {}
     item_list = list(raw_items.values()) if isinstance(raw_items, dict) else list(raw_items)
     if not item_list:
         return {"placed": False, "reason": "Your cart is empty. Add items before placing an order."}
 
-    total = float(cart.get("total", 0.0))
+    total = float(cart_data.get("total", 0.0))
     summary = [
         f"{it.get('quantity', 1)}x {it.get('name', 'Item')} (₹{it.get('price', 0)})"
         for it in item_list

@@ -41,7 +41,7 @@ class DeliveryViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
             try {
-                val response = apiService.getUserOrders(getUserId())
+                val response = apiService.getAllOrders(getAuthHeader())
                 if (response.isSuccessful) {
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,

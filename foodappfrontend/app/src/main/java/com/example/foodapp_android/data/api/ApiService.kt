@@ -75,6 +75,11 @@ interface ApiService {
         @Body request: PlaceOrderRequest
     ): Response<OrderResponse>
 
+    @GET("api/orders/all")
+    suspend fun getAllOrders(
+        @Header("Authorization") token: String
+    ): Response<UserOrdersResponse>
+
     @GET("api/orders/{order_id}")
     suspend fun getOrder(
         @Path("order_id") orderId: String
@@ -109,4 +114,10 @@ interface ApiService {
         @Header("Authorization") token: String,
         @Body request: UpdateOrderStatusRequest
     ): Response<Any>
+
+    // ─── TABLE BOOKINGS ─────────────────────────────
+    @GET("api/menu/bookings/me")
+    suspend fun getMyBookings(
+        @Header("Authorization") token: String
+    ): Response<MyBookingsResponse>
 }
