@@ -22,6 +22,9 @@ jobs:
       - name: Compile backend Python sources
         run: python -m compileall -q foodappbackend/services foodappbackend/shared
       - name: Run offline RBAC & idempotency contract tests
+        env:
+          JWT_SECRET: ci-test-secret
+          LLM_PROVIDER: litellm
         run: |
           pip install --quiet bcrypt python-jose sqlalchemy python-dotenv psycopg2-binary fastapi pydantic
           python -m unittest discover -s foodappbackend/tests -p "test_*.py" -v
