@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -35,11 +36,25 @@ logger = get_logger(__name__)
 _pending_user_contexts: dict[str, AuthUser] = {}
 
 
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
+
+
+def _strip_thinking(text: str) -> str:
+    """Strip internal <think>...</think> reasoning blocks before showing replies to customers."""
+    if "<think" not in text.lower():
+        return text
+    cleaned = _THINK_BLOCK_RE.sub("", text)
+    # Also drop any unclosed trailing <think>... block
+    if "<think" in cleaned.lower():
+        cleaned = re.split(r"<think[^>]*>", cleaned, maxsplit=1, flags=re.IGNORECASE)[0]
+    return cleaned.strip()
+
+
 def _extract_reply(result: dict[str, Any]) -> str:
     messages = result.get("messages", [])
     if not messages:
         return "I couldn't generate a response. Please try again."
-    last_content = str(getattr(messages[-1], "content", "")).strip()
+    last_content = _strip_thinking(str(getattr(messages[-1], "content", "")).strip())
     if not last_content:
         return "Done."
     # Never expose raw provider errors, org IDs, or billing URLs to customers
@@ -536,7 +551,6 @@ async def chat_stream(
                 "fast_route_completed",
                 extra={"extra_data": {"thread_id": thread_id, "route": fast.route, "latency_ms": latency_ms}},
             )
-            yield _sse_event({"type": "trace", "step": "fast_route", "name": fast.route, "text": f"⚡ {fast.route} (0 tokens)"})
             yield _sse_event(
                 {
                     "type": "done",
@@ -559,7 +573,6 @@ async def chat_stream(
                 "faq_cache_completed",
                 extra={"extra_data": {"thread_id": thread_id, "kind": hit_kind, "latency_ms": latency_ms}},
             )
-            yield _sse_event({"type": "trace", "step": "cache_hit", "name": f"faq_{hit_kind}", "text": f"⚡ cache hit ({hit_kind}, 0 tokens)"})
             yield _sse_event(
                 {
                     "type": "done",
@@ -657,14 +670,6 @@ async def chat_stream(
                 )
                 yield _sse_event(
                     {
-                        "type": "trace",
-                        "step": "tier1_faq",
-                        "name": "answer_policy_faq_fast",
-                        "text": "⚡ Tier 1 FAQ (Hybrid RAG + 1 LLM call)",
-                    }
-                )
-                yield _sse_event(
-                    {
                         "type": "done",
                         "trace_id": trace_id,
                         "thread_id": thread_id,
@@ -685,14 +690,6 @@ async def chat_stream(
                 logger.info(
                     "simple_conversation_completed",
                     extra={"extra_data": {"thread_id": thread_id, "latency_ms": latency_ms}},
-                )
-                yield _sse_event(
-                    {
-                        "type": "trace",
-                        "step": "fast_conversation",
-                        "name": "answer_conversation_fast",
-                        "text": "⚡ Fast model (conversation follow-up)",
-                    }
                 )
                 yield _sse_event(
                     {
@@ -745,6 +742,7 @@ async def chat_stream(
             active_tool_depth = 0
             streamed_tokens: list[str] = []
             model_step = 0
+            in_think_block = False
 
             async for event in agent.astream_events(
                 {"messages": [{"role": "user", "content": guard.text}]},
@@ -790,14 +788,6 @@ async def chat_stream(
                     label = _describe_tool_start(name, tool_input)
                     if label and (ev := emit_status(name, label)):
                         yield ev
-                    yield _sse_event(
-                        {
-                            "type": "trace",
-                            "step": "tool_call",
-                            "name": name,
-                            "text": f"→ {name}({summary})" if summary else f"→ {name}()",
-                        }
-                    )
 
                 elif kind == "on_tool_end":
                     active_tool_depth = max(0, active_tool_depth - 1)
@@ -812,14 +802,6 @@ async def chat_stream(
                             }
                         },
                     )
-                    yield _sse_event(
-                        {
-                            "type": "trace",
-                            "step": "tool_result",
-                            "name": name,
-                            "text": f"← {name}: {summary}",
-                        }
-                    )
                     if name in _TOOL_STATUS_LABELS:
                         if ev := emit_status("synthesizing", "Reviewing results..."):
                             yield ev
@@ -830,8 +812,18 @@ async def chat_stream(
                         continue
                     content = getattr(chunk, "content", "")
                     if isinstance(content, str) and content:
-                        streamed_tokens.append(content)
-                        yield _sse_event({"type": "token", "text": content})
+                        # Strip internal <think>...</think> reasoning tokens in real time
+                        if "<think>" in content.lower():
+                            in_think_block = True
+                        if in_think_block:
+                            if "</think>" in content.lower():
+                                in_think_block = False
+                                content = re.split(r"</think>", content, maxsplit=1, flags=re.IGNORECASE)[-1]
+                            else:
+                                continue
+                        if content:
+                            streamed_tokens.append(content)
+                            yield _sse_event({"type": "token", "text": content})
 
             state = await agent.aget_state(config)
         except Exception:

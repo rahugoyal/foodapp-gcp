@@ -44,8 +44,6 @@ fun SupportChatScreen(
     LaunchedEffect(
         uiState.messages.size,
         uiState.isLoading,
-        uiState.activitySteps.size,
-        uiState.traceSteps.size,
         uiState.streamingReply.length
     ) {
         val totalItems = uiState.messages.size + if (uiState.isLoading) 1 else 0

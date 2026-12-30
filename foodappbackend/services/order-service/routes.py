@@ -154,6 +154,33 @@ def place_order(
     return response_payload
 
 
+@router.get("/orders/all")
+def list_all_orders(
+    db: Session = Depends(get_db),
+    x_user_role: Optional[str] = Header(None),
+):
+    """List all orders for delivery_partner and support_admin dashboards."""
+    role = (x_user_role or "customer").lower()
+    if role not in {"support_admin", "delivery_partner"}:
+        raise HTTPException(
+            status_code=403,
+            detail="Forbidden: requires delivery_partner or support_admin role",
+        )
+    orders = db.query(Order).order_by(Order.created_at.desc()).limit(100).all()
+    return {
+        "user_id": "all",
+        "total":   len(orders),
+        "orders":  [{
+            "order_id":         o.order_id,
+            "user_id":          o.user_id,
+            "total_amount":     o.total_amount,
+            "status":           o.status.value if isinstance(o.status, OrderStatus) else o.status,
+            "delivery_address": o.delivery_address,
+            "created_at":       str(o.created_at),
+        } for o in orders]
+    }
+
+
 @router.get("/orders/{order_id}")
 def get_order(
     order_id: str,

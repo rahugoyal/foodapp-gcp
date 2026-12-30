@@ -2,6 +2,9 @@ package com.example.foodapp_android.ui.screens.admin
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.foodapp_android.data.api.ApiService
+import com.example.foodapp_android.data.model.Order
+import com.example.foodapp_android.data.model.UpdateOrderStatusRequest
 import com.example.foodapp_android.utils.Constants
 import com.example.foodapp_android.utils.TokenManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,14 +34,17 @@ data class PendingApproval(
 data class AdminUiState(
     val loading: Boolean = false,
     val decidingId: String? = null,
+    val updatingOrderId: String? = null,
     val approvals: List<PendingApproval> = emptyList(),
+    val orders: List<Order> = emptyList(),
     val statusMessage: String? = null,
     val error: String? = null
 )
 
 @HiltViewModel
 class AdminViewModel @Inject constructor(
-    private val tokenManager: TokenManager
+    private val tokenManager: TokenManager,
+    private val apiService: ApiService
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AdminUiState())
@@ -50,7 +56,64 @@ class AdminViewModel @Inject constructor(
         .build()
 
     init {
+        refreshAll()
+    }
+
+    fun refreshAll() {
         loadPendingApprovals()
+        loadAllOrders()
+    }
+
+    fun loadAllOrders() {
+        val token = tokenManager.getAccessToken() ?: return
+        viewModelScope.launch {
+            try {
+                val resp = apiService.getAllOrders("Bearer $token")
+                if (resp.isSuccessful) {
+                    _uiState.value = _uiState.value.copy(
+                        orders = resp.body()?.orders ?: emptyList()
+                    )
+                } else {
+                    _uiState.value = _uiState.value.copy(
+                        error = parseError(resp.errorBody()?.string().orEmpty(), resp.code())
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(error = e.message ?: "Failed to load orders.")
+            }
+        }
+    }
+
+    fun updateOrderStatus(orderId: String, newStatus: String) {
+        val token = tokenManager.getAccessToken() ?: return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(updatingOrderId = orderId, error = null, statusMessage = null)
+            try {
+                val resp = apiService.updateOrderStatus(
+                    token = "Bearer $token",
+                    request = UpdateOrderStatusRequest(order_id = orderId, status = newStatus)
+                )
+                if (resp.isSuccessful) {
+                    _uiState.value = _uiState.value.copy(
+                        updatingOrderId = null,
+                        statusMessage = "$orderId → $newStatus",
+                        orders = _uiState.value.orders.map {
+                            if (it.order_id == orderId) it.copy(status = newStatus) else it
+                        }
+                    )
+                } else {
+                    _uiState.value = _uiState.value.copy(
+                        updatingOrderId = null,
+                        error = parseError(resp.errorBody()?.string().orEmpty(), resp.code())
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    updatingOrderId = null,
+                    error = e.message ?: "Failed to update order."
+                )
+            }
+        }
     }
 
     fun loadPendingApprovals() {

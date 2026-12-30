@@ -3,9 +3,12 @@ package com.example.foodapp_android.ui.screens.delivery
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,52 +78,55 @@ fun DeliveryDashboardScreen(
         val activeCount = uiState.orders.count { it.status != "DELIVERED" && it.status != "CANCELLED" }
         val completedCount = uiState.orders.count { it.status == "DELIVERED" }
 
-        when {
-            uiState.isLoading -> {
-                Box(Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = CoralPrimary)
-                }
-            }
-
-            uiState.orders.isEmpty() -> {
-                Box(Modifier.fillMaxSize().padding(paddingValues).padding(24.dp), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(if (uiState.errorMessage != null) "⚠️" else "🛵", fontSize = 56.sp)
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = uiState.errorMessage ?: "No orders assigned yet",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (uiState.errorMessage != null) NonVegRed else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (uiState.errorMessage != null) {
+        PullToRefreshBox(
+            isRefreshing = uiState.isLoading,
+            onRefresh = { viewModel.loadAllOrders() },
+            modifier = Modifier.fillMaxSize().padding(paddingValues)
+        ) {
+            when {
+                uiState.orders.isEmpty() -> {
+                    Box(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(if (uiState.errorMessage != null) "⚠️" else "🛵", fontSize = 56.sp)
                             Spacer(Modifier.height(12.dp))
-                            PrimaryActionButton(
-                                text = "Retry",
-                                onClick = { viewModel.loadAllOrders() }
+                            Text(
+                                text = uiState.errorMessage ?: "No orders assigned yet",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (uiState.errorMessage != null) NonVegRed else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (uiState.errorMessage != null) {
+                                Spacer(Modifier.height(12.dp))
+                                PrimaryActionButton(
+                                    text = "Retry",
+                                    onClick = { viewModel.loadAllOrders() }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StatusPill("Active: $activeCount", CoralContainer, CoralPrimary)
+                                StatusPill("Delivered: $completedCount", VegGreenContainer, VegGreen)
+                            }
+                        }
+
+                        items(uiState.orders) { order ->
+                            DeliveryOrderCard(
+                                order = order,
+                                onUpdateStatus = { onNavigateToOrderDetail(order.order_id) }
                             )
                         }
-                    }
-                }
-            }
-
-            else -> {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(paddingValues),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatusPill("Active: $activeCount", CoralContainer, CoralPrimary)
-                            StatusPill("Delivered: $completedCount", VegGreenContainer, VegGreen)
-                        }
-                    }
-
-                    items(uiState.orders) { order ->
-                        DeliveryOrderCard(
-                            order = order,
-                            onUpdateStatus = { onNavigateToOrderDetail(order.order_id) }
-                        )
                     }
                 }
             }
