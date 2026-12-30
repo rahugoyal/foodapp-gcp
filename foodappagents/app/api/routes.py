@@ -8,7 +8,7 @@ from typing import Any, Literal
 from pathlib import Path
 from a2a.types import AgentCapabilities, AgentCard, AgentInterface, AgentSkill
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, StreamingResponse
 from google.protobuf.json_format import MessageToDict
 from langgraph.types import Command
 
@@ -23,6 +23,7 @@ from app.core.chat_history import append_chat_message, get_chat_history
 from app.core.config import get_settings
 from app.core.logging import get_logger, set_request_context
 from app.guardrails.input_guard import check_input
+from app.observability.metrics import get_metrics
 from app.tools.backend_client import set_tool_user
 from app.approvals.store import get_approval_store
 
@@ -93,6 +94,18 @@ ADMIN_HTML_PATH = Path(__file__).resolve().parent / "admin.html"
 def admin_dashboard() -> HTMLResponse:
     """Simple local support admin dashboard for Human-in-the-Loop approvals."""
     return HTMLResponse(ADMIN_HTML_PATH.read_text(encoding="utf-8"))
+
+
+@router.get("/agent/metrics")
+def agent_metrics_json() -> dict[str, Any]:
+    """Human-readable LLMOps metrics snapshot (latency percentiles, hit rates, versions)."""
+    return get_metrics().snapshot()
+
+
+@router.get("/metrics", response_class=PlainTextResponse, include_in_schema=False)
+def prometheus_metrics() -> PlainTextResponse:
+    """Prometheus-format metrics endpoint for Grafana / Cloud Monitoring."""
+    return PlainTextResponse(get_metrics().to_prometheus(), media_type="text/plain; version=0.0.4")
 
 
 @router.get("/.well-known/agent-card.json")
@@ -198,6 +211,7 @@ async def chat(
     guard = check_input(req.message)
     if not guard.allowed:
         latency_ms = int((time.perf_counter() - start) * 1000)
+        get_metrics().record_request("blocked_input_guard", latency_ms)
         reply = guard.blocked_reason or "Request blocked by policy."
         append_chat_message(user.user_id, thread_id, reply, is_user=False, status="blocked")
         logger.warning(
@@ -221,10 +235,13 @@ async def chat(
     try:
         triage = await classify_message(context_text or guard.text)
     except Exception:
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        get_metrics().record_request("classifier_error", latency_ms, is_error=True)
         logger.exception("classifier_failed")
         raise HTTPException(status_code=502, detail="AI service temporarily unavailable")
     if not triage.is_safe or triage.intent == "UNSAFE":
         latency_ms = int((time.perf_counter() - start) * 1000)
+        get_metrics().record_request("blocked_classifier", latency_ms)
         reply = (
             "I can't override FoodApp policies or process unauthorized requests. "
             "How can I help with your order, payment, or delivery?"
@@ -243,6 +260,7 @@ async def chat(
 
     if triage.intent == "OUT_OF_SCOPE":
         latency_ms = int((time.perf_counter() - start) * 1000)
+        get_metrics().record_request("out_of_scope", latency_ms)
         reply = (
             "I'm FoodApp's support assistant, so I can only help with "
             "orders, deliveries, payments, refunds, and FoodApp policies."
@@ -273,12 +291,15 @@ async def chat(
             config=config,
         )
     except Exception:
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        get_metrics().record_request("agent_error", latency_ms, is_error=True)
         logger.exception("agent_invocation_failed")
         raise HTTPException(status_code=502, detail="AI service temporarily unavailable")
 
     latency_ms = int((time.perf_counter() - start) * 1000)
     interrupts = result.get("__interrupt__")
     if interrupts:
+        get_metrics().record_request("awaiting_approval", latency_ms)
         pending_actions = _format_interrupts(interrupts)
         _pending_user_contexts[thread_id] = user
         approval_id = get_approval_store().create(
@@ -311,6 +332,7 @@ async def chat(
         )
 
     reply = _extract_reply(result)
+    get_metrics().record_request("tier2_deep", latency_ms)
     append_chat_message(user.user_id, thread_id, reply, is_user=False, status="completed")
     logger.info(
         "chat_completed",
@@ -473,6 +495,7 @@ async def chat_stream(
         guard = check_input(req.message)
         if not guard.allowed:
             latency_ms = int((time.perf_counter() - start) * 1000)
+            get_metrics().record_request("blocked_input_guard", latency_ms)
             reply = guard.blocked_reason or "Request blocked by policy."
             append_chat_message(user.user_id, thread_id, reply, is_user=False, status="blocked")
             logger.warning(
@@ -495,6 +518,7 @@ async def chat_stream(
         fast = await try_fast_route(guard.text)
         if fast.handled:
             latency_ms = int((time.perf_counter() - start) * 1000)
+            get_metrics().record_request("tier0_rule", latency_ms)
             append_chat_message(user.user_id, thread_id, fast.reply, is_user=False, status="completed")
             logger.info(
                 "fast_route_completed",
@@ -517,6 +541,7 @@ async def chat_stream(
         cached_reply, hit_kind = get_faq_cache().get(guard.text)
         if cached_reply:
             latency_ms = int((time.perf_counter() - start) * 1000)
+            get_metrics().record_request(f"faq_{hit_kind}", latency_ms)
             append_chat_message(user.user_id, thread_id, cached_reply, is_user=False, status="completed")
             logger.info(
                 "faq_cache_completed",
@@ -546,6 +571,8 @@ async def chat_stream(
         try:
             triage = await classify_message(context_text or guard.text)
         except Exception:
+            latency_ms = int((time.perf_counter() - start) * 1000)
+            get_metrics().record_request("classifier_error", latency_ms, is_error=True)
             logger.exception("classifier_stream_failed")
             yield _sse_event(
                 {
@@ -556,6 +583,7 @@ async def chat_stream(
             return
         if not triage.is_safe or triage.intent == "UNSAFE":
             latency_ms = int((time.perf_counter() - start) * 1000)
+            get_metrics().record_request("blocked_classifier", latency_ms)
             reply = (
                 "I can't override FoodApp policies or process unauthorized requests. "
                 "How can I help with your order, payment, or delivery?"
@@ -579,6 +607,7 @@ async def chat_stream(
 
         if triage.intent == "OUT_OF_SCOPE":
             latency_ms = int((time.perf_counter() - start) * 1000)
+            get_metrics().record_request("out_of_scope", latency_ms)
             reply = (
                 "I'm FoodApp's support assistant, so I can only help with "
                 "orders, deliveries, payments, refunds, and FoodApp policies."
@@ -607,6 +636,7 @@ async def chat_stream(
             faq_reply = await answer_policy_faq_fast(guard.text)
             if faq_reply:
                 latency_ms = int((time.perf_counter() - start) * 1000)
+                get_metrics().record_request("tier1_faq", latency_ms)
                 get_faq_cache().set(guard.text, faq_reply)
                 append_chat_message(user.user_id, thread_id, faq_reply, is_user=False, status="completed")
                 logger.info(
@@ -638,6 +668,7 @@ async def chat_stream(
             conv_reply = await answer_conversation_fast(guard.text, get_chat_history(user.user_id)["messages"])
             if conv_reply:
                 latency_ms = int((time.perf_counter() - start) * 1000)
+                get_metrics().record_request("tier1_fast", latency_ms)
                 append_chat_message(user.user_id, thread_id, conv_reply, is_user=False, status="completed")
                 logger.info(
                     "simple_conversation_completed",
@@ -792,6 +823,8 @@ async def chat_stream(
 
             state = await agent.aget_state(config)
         except Exception:
+            latency_ms = int((time.perf_counter() - start) * 1000)
+            get_metrics().record_request("agent_error", latency_ms, is_error=True)
             logger.exception("agent_stream_failed")
             yield _sse_event(
                 {
@@ -804,6 +837,7 @@ async def chat_stream(
         latency_ms = int((time.perf_counter() - start) * 1000)
         interrupts = _extract_state_interrupts(state)
         if interrupts:
+            get_metrics().record_request("awaiting_approval", latency_ms)
             pending_actions = _format_interrupts(interrupts)
             _pending_user_contexts[thread_id] = user
             approval_id = get_approval_store().create(
@@ -842,6 +876,7 @@ async def chat_stream(
 
         values = getattr(state, "values", {}) or {}
         reply = _extract_reply(values)
+        get_metrics().record_request("tier2_deep", latency_ms)
         # Cache ONLY public, user-independent POLICY_FAQ answers (never private order/payment data!)
         if triage.intent == "POLICY_FAQ" and reply and "briefly busy" not in reply.lower():
             get_faq_cache().set(guard.text, reply)
