@@ -4,6 +4,35 @@ A Swiggy/Zomato-style food ordering platform deployed on **Google Cloud Run (`as
 
 ---
 
+## App Screenshots
+
+### Core Ordering Flow
+<table>
+  <tr>
+    <td align="center"><b>Login</b><br><img src="docs/screenshots/01_login.jpg" width="200" alt="Login"></td>
+    <td align="center"><b>Menu (Veg & Sort)</b><br><img src="docs/screenshots/02_menu.jpg" width="200" alt="Menu"></td>
+    <td align="center"><b>Cart</b><br><img src="docs/screenshots/03_cart.jpg" width="200" alt="Cart"></td>
+    <td align="center"><b>Order Confirmed</b><br><img src="docs/screenshots/04_order_confirmed.jpg" width="200" alt="Order Confirmed"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Live Tracking (WebSocket)</b><br><img src="docs/screenshots/05_live_tracking.jpg" width="200" alt="Live Order Tracking"></td>
+    <td align="center"><b>Orders & Table Bookings</b><br><img src="docs/screenshots/06_orders_and_bookings.jpg" width="200" alt="Orders and Table Bookings"></td>
+    <td align="center"><b>Rewards & Loyalty</b><br><img src="docs/screenshots/07_rewards.jpg" width="200" alt="Rewards and Loyalty"></td>
+    <td align="center"><b>Profile (Role Workspaces)</b><br><img src="docs/screenshots/08_profile.jpg" width="200" alt="Profile"></td>
+  </tr>
+</table>
+
+### AI Support Assistant (Multi-Agent + MCP + RAG)
+<table>
+  <tr>
+    <td align="center"><b>Orders, Refunds & Discovery</b><br><img src="docs/screenshots/09_ai_chat_orders_restaurants.jpg" width="220" alt="AI Chat Orders and Restaurants"></td>
+    <td align="center"><b>Live Table Booking</b><br><img src="docs/screenshots/10_ai_chat_table_booking.jpg" width="220" alt="AI Chat Table Booking"></td>
+    <td align="center"><b>Restaurant Menu & Cart</b><br><img src="docs/screenshots/11_ai_chat_menu_cart.jpg" width="220" alt="AI Chat Menu and Cart"></td>
+  </tr>
+</table>
+
+---
+
 ## Architecture
 
 | Layer | Folder | Stack | Services |
